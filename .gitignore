@@ -35,3 +35,19 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Python generated files
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets and local databases
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
