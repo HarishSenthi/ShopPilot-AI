@@ -1,0 +1,182 @@
+import { useEffect, useState } from 'react';
+import { ArrowDown, Boxes, Calculator, IndianRupee, PackagePlus, Plus, ReceiptText, Search, Trash2, Wallet } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { dateKey, day, money, titleCase, toPaise, uniqueId } from '../lib/format.js';
+import { useShopQuery, useWorkspace } from '../lib/workspace.jsx';
+import { AsyncState, Button, EditDialog, Empty, Field, Metric, Notice, PageHeading, Panel, Status, Table } from '../components/ui.jsx';
+import { ProductName } from './Dashboard.jsx';
+
+function MoneyField({ label, name, defaultValue, min = 0, required = true }) {
+  return <Field label={label} name={name} type="number" min={min} max="9999999999.99" step="0.01" defaultValue={defaultValue} required={required} />;
+}
+
+function InventoryDialog({ form, products, onClose, onDone }) {
+  const { api, shop, refresh } = useWorkspace();
+  const item = form.item;
+  const catalogue = ['new', 'edit'].includes(form.type);
+  const receiving = form.type === 'receive';
+  const title = { new: 'Add a product', edit: 'Edit product', receive: 'Receive stock', adjust: 'Remove stock' }[form.type];
+  async function save(data, key) {
+    if (catalogue) {
+      const body = { name: data.name.trim(), sku: data.sku.trim(), category: data.category.trim(), unit: data.unit.trim(), selling_price: data.selling_price, target_stock: Number(data.target_stock), reorder_threshold: Number(data.reorder_threshold) };
+      if (!body.name || !body.sku || !body.category || !body.unit) throw new Error('Fill in the name, SKU, category, and unit.');
+      if (body.target_stock < body.reorder_threshold) throw new Error('Target stock must be at least the reorder point.');
+      if (item) await api.updateProduct(shop.id, item.product_id, body);
+      else await api.createProduct(shop.id, body);
+    } else if (receiving) {
+      if (!data.batch_code.trim()) throw new Error('Enter a batch code.');
+      await api.receiveStock(shop.id, { product_id: data.product_id, batch_code: data.batch_code.trim(), received_quantity: Number(data.quantity), unit_cost: data.unit_cost, expiry_date: data.expiry_date || null }, key);
+    } else {
+      await api.adjustStock(shop.id, { product_id: data.product_id, movement_type: data.movement_type, quantity_delta: -Number(data.quantity), notes: data.notes.trim() || null }, key);
+    }
+    onDone(catalogue ? (item ? 'Product updated.' : 'Product added.') : receiving ? 'Stock batch received.' : 'Stock adjustment recorded.');
+    refresh();
+  }
+  return <EditDialog title={title} submit={catalogue ? 'Save product' : receiving ? 'Receive batch' : 'Record adjustment'} onClose={onClose} onSave={save}>
+    {catalogue ? <div className="fields-two">
+      <Field label="Product name" name="name" defaultValue={item?.name} maxLength={180} required />
+      <Field label="SKU" name="sku" defaultValue={item?.sku} maxLength={64} required />
+      <Field label="Category" name="category" defaultValue={item?.category} maxLength={80} required />
+      <Field label="Unit" name="unit" defaultValue={item?.unit ?? 'pack'} maxLength={32} required />
+      <MoneyField label="Selling price (₹)" name="selling_price" defaultValue={item?.selling_price} />
+      <Field label="Reorder at" name="reorder_threshold" type="number" min="0" max="2147483647" step="1" defaultValue={item?.reorder_threshold ?? 5} required />
+      <Field label="Target stock" name="target_stock" type="number" min="0" max="2147483647" step="1" defaultValue={item?.target_stock ?? 20} required />
+    </div> : <>
+      <Field label="Product"><select name="product_id" required defaultValue={item?.product_id ?? ''}><option value="" disabled>Choose a product</option>{products.filter((product) => receiving || product.sellable_stock > 0).map((product) => <option key={product.product_id} value={product.product_id}>{product.name} ({product.sellable_stock} available)</option>)}</select></Field>
+      <div className="fields-two"><Field label="Quantity" name="quantity" type="number" min="1" max="2147483647" step="1" required />
+        {receiving ? <MoneyField label="Unit cost (₹)" name="unit_cost" /> : <Field label="Reason"><select name="movement_type"><option value="adjustment">Stock count correction</option><option value="wastage">Wastage</option></select></Field>}</div>
+      {receiving ? <div className="fields-two"><Field name="batch_code" label="Batch code" maxLength={64} required /><Field name="expiry_date" label="Expiry date (optional)" type="date" /></div>
+        : <Field label="Notes (optional)"><textarea name="notes" maxLength={500} rows={3} /></Field>}
+    </>}
+  </EditDialog>;
+}
+
+export function Inventory() {
+  const { shop } = useWorkspace();
+  const canEdit = ['owner', 'manager'].includes(shop.role);
+  const query = useShopQuery('inventory');
+  const [filter, setFilter] = useState('');
+  const [stock, setStock] = useState('all');
+  const [form, setForm] = useState(null);
+  const [notice, setNotice] = useState('');
+  return <>
+    <PageHeading title="Inventory" actions={canEdit && <Button icon={Plus} onClick={() => { setNotice(''); setForm({ type: 'new' }); }}>Add product</Button>}>Monitor availability, reorder points, and incoming batches.</PageHeading>
+    {notice && <Notice kind="success">{notice}</Notice>}
+    <AsyncState query={query}>{([inventory]) => {
+      const { products } = inventory;
+      const normalized = filter.trim().toLowerCase();
+      const rows = products.filter((item) => [item.name, item.category, item.sku].some((value) => value.toLowerCase().includes(normalized)))
+        .filter((item) => stock === 'all' || (stock === 'low' ? item.needs_reorder : item.expiring_soon_stock > 0));
+      return <>
+        <div className="metrics-grid three">
+          <Metric label="Products in catalogue" value={products.length} icon={Boxes} />
+          <Metric label="At reorder point" value={products.filter((item) => item.needs_reorder).length} icon={ArrowDown} tone="amber" />
+          <Metric label="Units expiring soon" value={products.reduce((sum, item) => sum + item.expiring_soon_stock, 0)} icon={ReceiptText} tone="slate" />
+        </div>
+        <Panel title="Product catalogue" description={rows.length + ' of ' + products.length + ' products'} action={canEdit && products.length > 0 && <Button variant="secondary" icon={PackagePlus} onClick={() => { setNotice(''); setForm({ type: 'receive' }); }}>Receive stock</Button>}>
+          <div className="filters">
+            <label className="search"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Search products" placeholder="Search product, category or SKU" value={filter} onChange={(event) => setFilter(event.target.value)} /></label>
+            <select aria-label="Filter by stock status" value={stock} onChange={(event) => setStock(event.target.value)}><option value="all">All stock</option><option value="low">At reorder point</option><option value="expiry">Expiring soon</option></select>
+          </div>
+          <Table label="Product catalogue" rows={rows} rowKey={(item) => item.product_id} columns={['Product', 'Available', 'Reorder at', 'Selling price', 'Status', ...(canEdit ? ['Actions'] : [])]} empty={products.length ? 'No products match the filters' : 'No products in the catalogue'}
+            render={(item) => [<ProductName product={item} />, item.sellable_stock, item.reorder_threshold, money(item.selling_price), <Status value={!item.sellable_stock ? 'out of stock' : item.needs_reorder ? 'low stock' : 'available'} />,
+              ...(canEdit ? [<div className="row-actions"><button type="button" onClick={() => { setNotice(''); setForm({ type: 'edit', item }); }} aria-label={'Edit ' + item.name}>Edit</button>{item.sellable_stock > 0 && <button type="button" onClick={() => { setNotice(''); setForm({ type: 'adjust', item }); }} aria-label={'Adjust ' + item.name}>Adjust</button>}</div>] : [])]} />
+        </Panel>
+        {form && <InventoryDialog form={form} products={products} onClose={() => setForm(null)} onDone={setNotice} />}
+      </>;
+    }}</AsyncState>
+  </>;
+}
+
+function SaleDialog({ products, onClose, onDone }) {
+  const { api, shop, refresh } = useWorkspace();
+  const [lines, setLines] = useState(() => [{ id: uniqueId(), product: '', quantity: '1' }]);
+  const selected = (id) => products.find((item) => item.product_id === id);
+  const change = (id, update) => setLines((current) => current.map((line) => line.id === id ? { ...line, ...update } : line));
+  const total = lines.reduce((sum, line) => sum + (toPaise(selected(line.product)?.selling_price) || 0) * (Number(line.quantity) || 0), 0);
+  async function save(data, key) {
+    const items = lines.map(({ product, quantity }) => ({ product_id: product, quantity: Number(quantity) }));
+    await api.recordSale(shop.id, { items, payment_method: data.payment_method, notes: data.notes?.trim() || null }, key);
+    onDone('Sale recorded. Stock and revenue are updated.');
+    refresh();
+  }
+  return <EditDialog title="Record a sale" submit="Record sale" onSave={save} onClose={onClose}>
+    {lines.map((line, index) => <div className="sale-line" key={line.id}>
+      <Field label={'Product ' + (index + 1)}><select name={'product-' + index} required value={line.product} onChange={(event) => change(line.id, { product: event.target.value, quantity: '1' })}><option value="" disabled>Choose an in-stock product</option>{products.filter((item) => item.product_id === line.product || !lines.some((other) => other.product === item.product_id)).map((item) => <option key={item.product_id} value={item.product_id}>{item.name} · {item.sellable_stock} left</option>)}</select></Field>
+      <Field label="Quantity" type="number" name={'quantity-' + index} value={line.quantity} min="1" max={selected(line.product)?.sellable_stock ?? 1} step="1" required onChange={(event) => change(line.id, { quantity: event.target.value })} />
+      {lines.length > 1 && <button type="button" className="icon-button" aria-label={'Remove product line ' + (index + 1)} onClick={() => setLines((current) => current.filter((item) => item.id !== line.id))}><Trash2 size={17} aria-hidden="true" /></button>}
+    </div>)}
+    {lines.length < products.length && <Button variant="secondary" icon={Plus} onClick={() => setLines((current) => [...current, { id: uniqueId(), product: '', quantity: '1' }])}>Add sale line</Button>}
+    <div className="fields-two">
+      <Field label="Payment method"><select name="payment_method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></Field>
+      <div className="sale-total"><span>Sale total</span><strong>{money(total / 100)}</strong></div>
+    </div>
+    <Field label="Notes (optional)"><textarea name="notes" maxLength={500} rows={2} /></Field>
+  </EditDialog>;
+}
+
+export function Sales() {
+  const query = useShopQuery('sales', 'inventory');
+  const [params, setParams] = useSearchParams();
+  const [show, setShow] = useState(() => params.get('record') === '1');
+  const [notice, setNotice] = useState('');
+  const [selectedSale, setSelectedSale] = useState('');
+  useEffect(() => { if (params.get('record') === '1') { setShow(true); setParams({}, { replace: true }); } }, [params, setParams]);
+  return <>
+    <PageHeading title="Sales" actions={<Button icon={Plus} onClick={() => { setNotice(''); setShow(true); }}>Record sale</Button>}>Record shop transactions and review the sales ledger.</PageHeading>
+    {notice && <Notice kind="success">{notice}</Notice>}
+    <AsyncState query={query}>{([sales, inventory]) => {
+      const available = inventory.products.filter((item) => item.sellable_stock > 0);
+      const expanded = sales.find(({ id }) => id === selectedSale);
+      return <>
+        {show && (available.length ? <SaleDialog products={available} onClose={() => setShow(false)} onDone={setNotice} /> :
+          <Notice kind="info">Receive inventory before recording a sale. <button className="inline-button" type="button" onClick={() => setShow(false)}>Dismiss</button></Notice>)}
+        <Panel title="Sales ledger" description={sales.length === 500 ? 'Latest 500 transactions' : sales.length + ' transactions'}>
+          <Table label="Sales ledger" rows={sales} rowKey={(item) => item.id} columns={['Sale', 'Date', 'Payment', 'Revenue', 'Gross profit', 'Status']}
+            render={(item) => [<button type="button" className="inline-button" onClick={() => setSelectedSale((id) => id === item.id ? '' : item.id)} aria-expanded={selectedSale === item.id}>{item.sale_number}</button>, day(item.created_at), item.payment_method.toUpperCase(), money(item.total_revenue), money(item.gross_profit), <Status value={item.status} />]} empty="No sales recorded" />
+        </Panel>
+        {expanded && <Panel title={'Sale ' + expanded.sale_number} description={'Recorded ' + day(expanded.created_at)} action={<Button variant="secondary" onClick={() => setSelectedSale('')}>Close details</Button>}>
+          <Table label="Sale line items" rows={expanded.items} rowKey={(item) => item.id ?? item.product_id} columns={['Product', 'Quantity', 'Revenue']}
+            render={(item) => [inventory.products.find(({ product_id }) => product_id === item.product_id)?.name ?? 'Archived product', item.quantity, money(item.line_revenue ?? (item.revenue != null ? item.revenue / 100 : undefined))]} empty="The summary has no line-item records" />
+        </Panel>}
+      </>;
+    }}</AsyncState>
+  </>;
+}
+
+export function Finance() {
+  const { shop, api, refresh } = useWorkspace();
+  const query = useShopQuery('finance', 'expenses');
+  const [show, setShow] = useState(false);
+  const [notice, setNotice] = useState('');
+  return <>
+    <PageHeading title="Finance" actions={['owner', 'manager'].includes(shop.role) && <Button icon={Plus} onClick={() => { setNotice(''); setShow(true); }}>Record expense</Button>}>Track operating costs, profitability and cash available for purchases.</PageHeading>
+    {notice && <Notice kind="success">{notice}</Notice>}
+    <AsyncState query={query}>{([f, expenses]) => <>
+      <div className="period">{day(f.period_start)} – {day(f.period_end)}</div>
+      <div className="metrics-grid">
+        <Metric label="Revenue" value={money(f.revenue)} icon={IndianRupee} /><Metric label="Cost of goods sold" value={money(f.cogs)} icon={Boxes} tone="slate" />
+        <Metric label="Gross profit" value={money(f.gross_profit)} icon={Calculator} /><Metric label="Estimated net profit" value={money(f.estimated_net_profit)} icon={Wallet} />
+      </div>
+      <Panel title="Procurement budget" description={f.budget_configured ? 'Current budget and cash reserve' : 'No budget assigned to this period'}>
+        {f.budget_configured ? <dl className="facts"><div><dt>Total budget</dt><dd>{money(f.total_budget)}</dd></div><div><dt>Minimum cash reserve</dt><dd>{money(f.minimum_cash_reserve)}</dd></div><div><dt>Allocated</dt><dd>{money(f.allocated_budget)}</dd></div><div><dt>Spendable budget</dt><dd>{money(f.spendable_procurement_budget)}</dd></div></dl>
+          : <Empty title="No budget configured">You can enter a budget for a what-if scenario in Decision Lab.</Empty>}
+        {f.warnings?.length > 0 && <ul className="warning-list">{f.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
+      </Panel>
+      <Panel title="Operating expenses" description={money(f.operating_expenses) + ' this period'}>
+        <Table label="Operating expenses" columns={['Description', 'Category', 'Date', 'Amount']} rows={expenses} rowKey={(item) => item.id} empty="No expenses recorded"
+          render={(item) => [<strong>{item.description}</strong>, titleCase(item.category), day(item.expense_date), money(item.amount)]} />
+      </Panel>
+    </>}</AsyncState>
+    {show && <EditDialog title="Record an expense" submit="Save expense" onClose={() => setShow(false)} onSave={async (data, key) => {
+      if (!data.description.trim() || !data.category.trim()) throw new Error('Enter an expense description and category.');
+      await api.recordExpense(shop.id, { ...data, description: data.description.trim(), category: data.category.trim() }, key);
+      setNotice('Expense recorded.');
+      refresh();
+    }}>
+      <Field label="Description" name="description" maxLength={300} required />
+      <Field label="Category" name="category" maxLength={80} required />
+      <div className="fields-two"><MoneyField label="Amount (₹)" name="amount" min="0.01" /><Field label="Expense date" name="expense_date" type="date" defaultValue={dateKey()} required /></div>
+    </EditDialog>}
+  </>;
+}
