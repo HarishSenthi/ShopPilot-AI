@@ -5,6 +5,7 @@
 *.pem
 *.key
 *.local
+.env.demo
 
 # Node dependencies and build output
 node_modules/
