@@ -196,6 +196,9 @@ export default function CopilotPage() {
                               {msg.meta.facts_used.length} verified fact(s)
                             </Badge>
                           </div>
+                          {msg.meta.uncertainty_notes?.map((note, idx) => (
+                            <p key={idx} className="text-xs">{note}</p>
+                          ))}
                           {msg.meta.facts_used.slice(0, 4).map((f, idx) => (
                             <div
                               key={idx}

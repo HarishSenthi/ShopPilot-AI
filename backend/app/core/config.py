@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     local_qwen_reviews: bool = False
     customer_model: str = ""
     finance_model: str = ""
+    inventory_model: str = ""
+    marketing_review_model: str = ""
     specialist_chat_url: str = Field(default="", repr=False)
     specialist_api_key: str | None = Field(default=None, repr=False)
 
@@ -66,7 +68,7 @@ class Settings(BaseSettings):
             raise ValueError("Use HTTPS or loopback HTTP without credentials or query strings")
         return value.strip()
 
-    adaption_model: str = Field(default="qwen3.5-397b")
+    adaption_model: str = Field(default="stack/shoppilot-qwen-summary")
     adaption_timeout_seconds: int = Field(default=20, ge=1, le=120)
 
     # Multi-Agent Orchestration Limits (Phase 7+)

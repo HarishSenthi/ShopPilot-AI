@@ -232,3 +232,37 @@ def test_inventory_timeout_keeps_other_reviews(monkeypatch):
     assert ask(service(calls, local_qwen_reviews=True)) == "final result"
     reviews = json.loads(calls["final"]["input"])["advisory_opinions"]
     assert reviews == {"customer": "customer", "finance": "finance"}
+
+
+def test_hosted_coverage_is_per_request():
+    calls = {}
+    provider = service(calls, fail="finance", inventory_model="stock", marketing_review_model="ads")
+    notes = []
+    result = provider.generate_copilot_answer(
+        question="Discount?", language="en", verified_context={}, review_notes=notes
+    )
+    assert result == "final result"
+    assert notes == [
+        "Reviews included: customer, inventory, marketing",
+        "Reviews unavailable: finance",
+    ]
+    assert set(json.loads(calls["final"]["input"])["advisory_opinions"]) == {
+        "customer", "inventory", "marketing"
+    }
+
+
+def test_local_worker_does_not_receive_marketing_request(monkeypatch):
+    calls = {}
+
+    def post(url, **kwargs):
+        role = kwargs["json"]["model"]
+        return httpx.Response(
+            200, request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": role}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    provider = service(calls, local_qwen_reviews=True, marketing_review_model="ads")
+    assert ask(provider) == "final result"
+    assert set(calls) == {"ads", "final"}
+    assert json.loads(calls["final"]["input"])["advisory_opinions"]["marketing"] == "ads result"

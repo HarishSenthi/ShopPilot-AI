@@ -68,6 +68,8 @@ class AdaptionService:
             for role, model in {
                 "customer": settings.customer_model,
                 "finance": settings.finance_model,
+                "inventory": settings.inventory_model,
+                "marketing": settings.marketing_review_model,
             }.items()
             if model.strip()
         }
@@ -78,6 +80,9 @@ class AdaptionService:
             self.specialists = {role: role for role in ("customer", "finance", "inventory")}
             self.specialist_url = "http://specialists:8080/v1/chat/completions"
             self.specialist_key = None
+            # The local worker has three adapters. Optional marketing uses Adaption.
+            if settings.marketing_review_model.strip():
+                self.specialists["marketing"] = settings.marketing_review_model.strip()
         self.model = settings.adaption_model
         self.timeout_seconds = float(settings.adaption_timeout_seconds)
         self._configured = settings.adaption_configured or client is not None
@@ -94,6 +99,7 @@ class AdaptionService:
 
     def _review(self, role: str, payload: str) -> str:
         focus = {
+            "marketing": "Assess promotion timing, margin risks and suitable channels.",
             "customer": "Predict likely customer reactions and demand risks. Label hypotheses.",
             "inventory": "Check shortages, overstock and expiry risks from supplied stock data.",
             "finance": "Check affordability, cash reserve and margin risks against the plan.",
@@ -104,9 +110,10 @@ class AdaptionService:
             "never invent figures or claim actions were taken."
         )
         model = self.specialists[role]
-        timeout = 300.0 if self.local_reviews else min(10.0, self.timeout_seconds)
+        local = self.local_reviews and role != "marketing"
+        timeout = 300.0 if local else min(10.0, self.timeout_seconds)
         try:
-            if self.specialist_url:
+            if self.specialist_url and (not self.local_reviews or local):
                 headers = {}
                 if self.specialist_key:
                     headers["Authorization"] = f"Bearer {self.specialist_key}"
@@ -144,14 +151,26 @@ class AdaptionService:
             logger.warning("%s review unavailable (%s)", role, type(exc).__name__)
         return ""
 
-    def _prepare_summary(self, facts: dict[str, Any], instructions: str) -> tuple[str, str]:
+    def _prepare_summary(
+        self, facts: dict[str, Any], instructions: str, notes: list[str] | None = None
+    ) -> tuple[str, str]:
         payload = json.dumps(facts, ensure_ascii=False)
         if not self.specialists:
+            if notes is not None:
+                notes.append("Summary only. No specialist reviews configured.")
             return payload, instructions
         with ThreadPoolExecutor(max_workers=len(self.specialists)) as pool:
             pending = {role: pool.submit(self._review, role, payload) for role in self.specialists}
             reviews = {role: note for role, job in pending.items() if (note := job.result())}
         logger.info("Reviews included for summary: %s", ", ".join(sorted(reviews)) or "none")
+        missing = sorted(self.specialists.keys() - reviews.keys())
+        if notes is not None:
+            if reviews:
+                notes.append("Reviews included: " + ", ".join(sorted(reviews)))
+            if missing:
+                notes.append("Reviews unavailable: " + ", ".join(missing))
+        if missing:
+            instructions += " Do not attribute reviews to: " + ", ".join(missing)
         if not reviews:
             return payload, instructions
         return (
@@ -232,6 +251,7 @@ class AdaptionService:
         question: str,
         language: str,
         verified_context: dict[str, Any],
+        review_notes: list[str] | None = None,
     ) -> str | None:
         """Generate an Adaption-backed Copilot answer strictly from verified facts, or None."""
         if self._client is None:
@@ -254,7 +274,9 @@ class AdaptionService:
             "verified_facts": verified_context,
         }
         try:
-            payload, instructions = self._prepare_summary(prompt_payload, instructions)
+            payload, instructions = self._prepare_summary(
+                prompt_payload, instructions, review_notes
+            )
             response = self._client.responses.create(
                 model=self.model,
                 instructions=instructions,
