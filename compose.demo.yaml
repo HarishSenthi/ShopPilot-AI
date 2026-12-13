@@ -24,7 +24,7 @@ services:
       ENVIRONMENT: development
       AUTH_DEV_BYPASS: "true"
       ADAPTION_API_KEY: ${ADAPTION_API_KEY:-}
-      ADAPTION_MODEL: ${ADAPTION_MODEL:-stack/business-final-decision-maker}
+      ADAPTION_MODEL: ${ADAPTION_MODEL:-stack/shoppilot-qwen-summary}
       CUSTOMER_MODEL: ${CUSTOMER_MODEL:-}
       FINANCE_MODEL: ${FINANCE_MODEL:-}
       SPECIALIST_CHAT_URL: ${SPECIALIST_CHAT_URL:-}
@@ -44,6 +44,7 @@ services:
       backend:
         condition: service_healthy
     environment:
+      SHOPPILOT_TRAINED_REVIEWS: ${SHOPPILOT_TRAINED_REVIEWS:-false}
       BACKEND_INTERNAL_URL: http://backend:8000
       NEXT_TELEMETRY_DISABLED: "1"
     ports:

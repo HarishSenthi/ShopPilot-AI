@@ -1,4 +1,4 @@
-"""One shared Qwen base with two isolated LoRA adapters, served only inside Compose."""
+"""One shared Qwen base with three isolated LoRA adapters, served only inside Compose."""
 
 import os
 import shutil
@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 RUNS = {
+    "inventory": "a277216a-1a44-4c28-aeb7-a0707f670f04",
     "customer": "8f211af9-3704-4c3e-a516-af470bdb3652",
     "finance": "ff0007ed-ba1e-4b61-96ce-28fb437570de",
 }
@@ -69,7 +70,9 @@ async def lifespan(app):
     model = PeftModel.from_pretrained(
         base, str(paths["customer"]), adapter_name="customer"
     )
-    model.load_adapter(str(paths["finance"]), adapter_name="finance")
+    for role, path in paths.items():
+        if role != "customer":
+            model.load_adapter(str(path), adapter_name=role)
     app.state.model = model.eval()
     yield
 
@@ -78,7 +81,7 @@ app = FastAPI(lifespan=lifespan)
 
 
 class Request(BaseModel):
-    model: Literal["customer", "finance"]
+    model: Literal["customer", "finance", "inventory"]
     messages: list[dict[str, str]]
 
 

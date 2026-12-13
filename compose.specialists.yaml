@@ -2,7 +2,7 @@ services:
   backend:
     environment:
       LOCAL_QWEN_REVIEWS: "true"
-      ADAPTION_MODEL: ${ADAPTION_MODEL:-stack/business-final-decision-maker}
+      ADAPTION_MODEL: ${ADAPTION_MODEL:-stack/shoppilot-qwen-summary}
     depends_on:
       specialists:
         condition: service_healthy

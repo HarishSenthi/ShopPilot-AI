@@ -24,16 +24,24 @@ if errorlevel 1 (
   goto install
 )
 :ready
-if exist ".env.demo" goto configured
-(
-  echo ADAPTION_API_KEY=
-  echo ADAPTION_MODEL=stack/business-final-decision-maker
-  echo CUSTOMER_MODEL=
-  echo FINANCE_MODEL=
-  echo SPECIALIST_CHAT_URL=
-  echo SPECIALIST_API_KEY=
-) > ".env.demo"
-:configured
+if not exist ".env.demo" copy /y ".env.demo.example" ".env.demo" >nul
+if not exist ".env.demo" (
+  echo Could not create .env.demo from .env.demo.example.
+  pause
+  exit /b 1
+)
+if /i "%~1"=="trained" (
+  set "SHOPPILOT_TRAINED_REVIEWS=true"
+  if not defined ADAPTION_API_KEY (
+    findstr /r /c:"^ADAPTION_API_KEY=[^ ]" ".env.demo" >nul
+    if errorlevel 1 (
+      echo Enter ADAPTION_API_KEY in the private .env.demo file, save it and run this launcher again.
+      start "" notepad.exe ".env.demo"
+      pause
+      exit /b 1
+    )
+  )
+)
 set "dc=docker compose -p shoppilot-demo --env-file .env.demo -f compose.demo.yaml"
 if /i "%~1"=="trained" set "dc=%dc% -f compose.specialists.yaml"
 echo Building ShopPilot. The first run may take several minutes.

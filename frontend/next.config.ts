@@ -4,6 +4,10 @@ const backendOrigin =
   process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {
+  // Three CPU reviews can take up to 300s before the final hosted call.
+  ...(process.env.SHOPPILOT_TRAINED_REVIEWS === "true"
+    ? { experimental: { proxyTimeout: 420_000 } }
+    : {}),
   poweredByHeader: false,
   async headers() {
     return [{
