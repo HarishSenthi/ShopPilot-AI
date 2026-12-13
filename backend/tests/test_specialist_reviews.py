@@ -77,7 +77,17 @@ def test_final_failure():
     assert ask(service({}, fail="final")) is None
 
 
-def test_plan():
+@pytest.mark.parametrize("trained", [False, True])
+def test_plan(monkeypatch, trained):
+    def post(url, **kwargs):
+        role = kwargs["json"]["model"]
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": role}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
     calls = {}
     snapshot = SimpleNamespace(
         shop_name="Shop",
@@ -88,7 +98,7 @@ def test_plan():
     plan = SimpleNamespace(model_dump=lambda mode: {"total_spend": 200})
     findings = [SimpleNamespace(agent_name="marketing", status="ok", summary="slow sales")]
     assert (
-        service(calls).narrate_action_plan(
+        service(calls, local_qwen_reviews=trained).narrate_action_plan(
             snapshot=snapshot,
             optimization=plan,
             findings=findings,
@@ -97,7 +107,8 @@ def test_plan():
     )
     data = json.loads(calls["final"]["input"])
     assert data["context"]["agent_summaries"][0]["summary"] == "slow sales"
-    assert len(data["advisory_opinions"]) == 2
+    expected = {"customer", "finance", "inventory"} if trained else {"customer", "finance"}
+    assert set(data["advisory_opinions"]) == expected
 
 
 def test_separate_credentials(monkeypatch):
@@ -153,10 +164,11 @@ def test_local_review_routing(monkeypatch):
     monkeypatch.setattr(httpx, "post", post)
     provider = service(calls, local_qwen_reviews=True, specialist_api_key="private")
     assert ask(provider) == "final result"
-    assert sorted(roles) == ["customer", "finance"]
+    assert sorted(roles) == ["customer", "finance", "inventory"]
     assert json.loads(calls["final"]["input"])["advisory_opinions"] == {
         "customer": "customer",
         "finance": "finance",
+        "inventory": "inventory",
     }
 
 
@@ -181,10 +193,12 @@ def test_trained_summary_delivery(monkeypatch, caplog):
     assert data["advisory_opinions"] == {
         "customer": "private customer",
         "finance": "private finance",
+        "inventory": "private inventory",
     }
-    assert "Reviews included for summary: customer, finance" in caplog.text
+    assert "Reviews included for summary: customer, finance, inventory" in caplog.text
     assert "private customer" not in caplog.text
     assert "private finance" not in caplog.text
+    assert "private inventory" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -199,3 +213,22 @@ def test_unusable_summary_falls_back(status, message):
     response = SimpleNamespace(status=status, output_text=message)
     client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: response))
     assert ask(AdaptionService(Settings(_env_file=None), client=client)) is None
+
+
+def test_inventory_timeout_keeps_other_reviews(monkeypatch):
+    calls = {}
+
+    def post(url, **kwargs):
+        role = kwargs["json"]["model"]
+        if role == "inventory":
+            raise httpx.ReadTimeout("inventory timeout")
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": role}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    assert ask(service(calls, local_qwen_reviews=True)) == "final result"
+    reviews = json.loads(calls["final"]["input"])["advisory_opinions"]
+    assert reviews == {"customer": "customer", "finance": "finance"}

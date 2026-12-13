@@ -6,9 +6,9 @@ ShopPilot AI is a multi-tenant business intelligence and decision-support platfo
 
 ---
 
-## Live customer and finance reviews
+## Live customer, finance and inventory reviews
 
-Follow [the Qwen setup guide](docs/live-ai.md) to run both trained agents with
+Follow [the Qwen setup guide](docs/live-ai.md) to run all three trained agents with
 Copilot and action plans. The Windows template is [.env.demo.example](.env.demo.example).
 Enter credentials only in your private copy.
 
