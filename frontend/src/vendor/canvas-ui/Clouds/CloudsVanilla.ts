@@ -337,8 +337,8 @@ vec4 cloud (vec2 uv, float lod) {
 }
 
 float height (vec2 uv, vec2 shift, float lod) {
-  float packed = min(cloud(uv - shift, max(lod + uLodBias, 0.0)).b, 0.96);
-  return packed / (1.0 - packed) - texture(uWind, uv).r * uWindAmt * 2.0;
+  float packedDensity = min(cloud(uv - shift, max(lod + uLodBias, 0.0)).b, 0.96);
+  return packedDensity / (1.0 - packedDensity) - texture(uWind, uv).r * uWindAmt * 2.0;
 }
 
 float form (vec2 uv, vec2 shift, float lod) {
