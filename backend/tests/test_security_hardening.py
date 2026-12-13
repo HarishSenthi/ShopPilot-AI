@@ -8,9 +8,22 @@ from pydantic import ValidationError
 
 from app.core import rate_limit
 from app.core.config import Settings
+from app.core.database import create_engine_from_url
 from app.core.security import decode_supabase_jwt
 from app.main import create_app
 from tests.conftest import TEST_JWT_SECRET, make_supabase_jwt
+
+
+def test_psycopg_engine_accepts_marketplace_pooler_url():
+    engine = create_engine_from_url(
+        "postgresql+psycopg://shop:fake@pooler.example:6543/shop?sslmode=require&pgbouncer=true"
+    )
+    try:
+        assert "pgbouncer" not in engine.url.query
+        assert engine.url.query["sslmode"] == "require"
+        assert type(engine.pool).__name__ == "NullPool"
+    finally:
+        engine.dispose()
 
 
 def test_vercel_database_alias_selects_psycopg(monkeypatch):

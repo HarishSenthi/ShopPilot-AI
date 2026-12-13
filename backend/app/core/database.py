@@ -70,14 +70,19 @@ def create_engine_from_url(database_url: str, *, echo: bool = False) -> Engine:
     """Create a SQLAlchemy engine configured for PostgreSQL or SQLite."""
     connect_args: dict[str, Any] = {}
     engine_options: dict[str, Any] = {}
+    url = make_url(database_url)
     if database_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
-    elif database_url.startswith("postgresql+psycopg://") and make_url(database_url).port == 6543:
-        connect_args["prepare_threshold"] = None
-        engine_options["poolclass"] = NullPool
+    elif url.drivername == "postgresql+psycopg":
+        # Marketplace connection strings may include Prisma's pooler flag.
+        transaction_pooler = url.port == 6543 or url.query.get("pgbouncer") == "true"
+        url = url.difference_update_query(["pgbouncer"])
+        if transaction_pooler:
+            connect_args["prepare_threshold"] = None
+            engine_options["poolclass"] = NullPool
 
     engine = create_engine(
-        database_url,
+        url,
         echo=echo,
         pool_pre_ping=True,
         connect_args=connect_args,
