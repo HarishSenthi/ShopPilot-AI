@@ -5,6 +5,7 @@ import { CheckCircle2, Plus, Server, Store } from "lucide-react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { useShop } from "@/components/providers/shop-provider";
+import { AccountPanel } from "@/components/providers/account-panel";
 import {
   Badge,
   Button,
@@ -14,6 +15,7 @@ import {
   ErrorBanner,
 } from "@/components/ui/primitives";
 import { DEFAULT_DEMO_USER_ID, shopPilotApi } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 import type { HealthResponse, Shop } from "@/types/api";
 
 export default function SettingsPage() {
@@ -169,6 +171,7 @@ export default function SettingsPage() {
                 </Badge>
               </div>
             )}
+            {supabase ? <AccountPanel /> : <>
             <div>
               <label className="font-medium text-[#222923] dark:text-[#D9D7CC]">
                 Local Dev User UUID (used when JWT is blank)
@@ -194,6 +197,7 @@ export default function SettingsPage() {
             <Button type="button" variant="primary" size="sm" onClick={handleSaveAuth}>
               Save Connection Settings
             </Button>
+            </>}
           </CardContent>
         </Card>
       </div>

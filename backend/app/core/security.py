@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Annotated
 
 import jwt
@@ -18,6 +19,11 @@ from app.core.database import get_db
 from app.models.shop import Shop, ShopMember
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+@lru_cache(maxsize=8)
+def _key_set(issuer: str) -> PyJWKClient:
+    return PyJWKClient(f"{issuer}/.well-known/jwks.json", timeout=5)
 
 
 class AuthenticatedUser(BaseModel):
@@ -47,10 +53,16 @@ def decode_supabase_jwt(token: str, settings: Settings) -> AuthenticatedUser:
             detail="Invalid authentication token header.",
         ) from exc
 
-    alg = header.get("alg", "HS256")
+    alg = header.get("alg")
+    if alg not in ("HS256", "RS256", "ES256"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unsupported authentication token algorithm.",
+        )
+    issuer = f"{settings.supabase_url.rstrip('/')}/auth/v1" if settings.supabase_url else None
     signing_key: object
 
-    if alg.startswith("HS"):
+    if alg == "HS256":
         if not settings.supabase_jwt_secret:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -59,14 +71,13 @@ def decode_supabase_jwt(token: str, settings: Settings) -> AuthenticatedUser:
         signing_key = settings.supabase_jwt_secret
         algorithms = [alg]
     else:
-        if not settings.supabase_url:
+        if not issuer:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="JWKS verification is not configured.",
             )
-        jwks_url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
         try:
-            signing_key = PyJWKClient(jwks_url).get_signing_key_from_jwt(token).key
+            signing_key = _key_set(issuer).get_signing_key_from_jwt(token).key
         except Exception as exc:  # pragma: no cover - network JWKS fallback
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -80,6 +91,7 @@ def decode_supabase_jwt(token: str, settings: Settings) -> AuthenticatedUser:
             signing_key,  # type: ignore[arg-type]
             algorithms=algorithms,
             audience=settings.supabase_jwt_audience,
+            issuer=issuer,
             options={"require": ["exp", "sub"]},
         )
     except InvalidTokenError as exc:

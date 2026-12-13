@@ -1,13 +1,42 @@
 import uuid
 
+import jwt
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core import rate_limit
 from app.core.config import Settings
+from app.core.security import decode_supabase_jwt
 from app.main import create_app
-from tests.conftest import make_supabase_jwt
+from tests.conftest import TEST_JWT_SECRET, make_supabase_jwt
+
+
+def test_vercel_database_alias_selects_psycopg(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("POSTGRES_URL", "postgres://shop:fake@pooler.example:6543/shop")
+    assert Settings(_env_file=None).database_url == (
+        "postgresql+psycopg://shop:fake@pooler.example:6543/shop"
+    )
+    assert Settings(database_url="sqlite://", _env_file=None).database_url == "sqlite://"
+
+
+def test_hosted_auth_requires_the_configured_supabase_issuer():
+    user_id = uuid.uuid4()
+    token = make_supabase_jwt(user_id)
+    settings = Settings(
+        supabase_url="https://test.supabase.co",
+        supabase_jwt_secret=TEST_JWT_SECRET,
+    )
+    with pytest.raises(HTTPException) as missing_issuer:
+        decode_supabase_jwt(token, settings)
+    assert missing_issuer.value.status_code == 401
+
+    claims = jwt.decode(token, TEST_JWT_SECRET, algorithms=["HS256"], audience="authenticated")
+    claims["iss"] = "https://test.supabase.co/auth/v1"
+    signed = jwt.encode(claims, TEST_JWT_SECRET, algorithm="HS256")
+    assert decode_supabase_jwt(signed, settings).user_id == user_id
 
 
 def test_write_limit_uses_verified_user_and_resets(client, monkeypatch):

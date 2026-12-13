@@ -8,8 +8,9 @@ from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import DateTime, ForeignKey, MetaData, Uuid, create_engine, event
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings, get_settings
 
@@ -68,14 +69,19 @@ class ShopScopedMixin:
 def create_engine_from_url(database_url: str, *, echo: bool = False) -> Engine:
     """Create a SQLAlchemy engine configured for PostgreSQL or SQLite."""
     connect_args: dict[str, Any] = {}
+    engine_options: dict[str, Any] = {}
     if database_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
+    elif database_url.startswith("postgresql+psycopg://") and make_url(database_url).port == 6543:
+        connect_args["prepare_threshold"] = None
+        engine_options["poolclass"] = NullPool
 
     engine = create_engine(
         database_url,
         echo=echo,
         pool_pre_ping=True,
         connect_args=connect_args,
+        **engine_options,
     )
 
     if database_url.startswith("sqlite"):

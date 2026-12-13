@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -29,7 +29,11 @@ class Settings(BaseSettings):
     )
 
     # Database & Supabase Auth
-    database_url: str | None = Field(default=None, repr=False)
+    database_url: str | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("database_url", "POSTGRES_URL"),
+    )
     database_echo: bool = Field(default=False)
     supabase_url: str | None = Field(default=None)
     supabase_anon_key: str | None = Field(default=None, repr=False)
@@ -37,6 +41,13 @@ class Settings(BaseSettings):
     supabase_jwt_audience: str = Field(default="authenticated")
     auth_dev_bypass: bool = Field(default=False)
     write_requests_per_minute: int = Field(default=120, ge=1, le=10000)
+
+    @field_validator("database_url")
+    @classmethod
+    def select_psycopg_driver(cls, value: str | None) -> str | None:
+        if value and value.startswith(("postgres://", "postgresql://")):
+            return "postgresql+psycopg://" + value.split("://", 1)[1]
+        return value
 
     # Adaption AI (Phase 8+)
     adaption_api_key: str | None = Field(default=None, repr=False)

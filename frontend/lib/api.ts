@@ -19,6 +19,7 @@ import type {
   Supplier,
   SupplierPrice,
 } from "@/types/api";
+import { supabase } from "@/lib/supabase";
 
 export const DEFAULT_DEMO_USER_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -36,7 +37,15 @@ export class ApiError extends Error {
   }
 }
 
-function getAuthHeaders(): Record<string, string> {
+async function getAuthHeaders(path: string): Promise<Record<string, string>> {
+  if (path.endsWith("/health")) return {};
+  if (supabase) {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session) {
+      throw new ApiError(401, "Sign in under Settings to open your ShopPilot workspace.");
+    }
+    return { Authorization: `Bearer ${data.session.access_token}` };
+  }
   if (typeof window === "undefined") {
     return { "X-Dev-User-Id": DEFAULT_DEMO_USER_ID };
   }
@@ -56,7 +65,7 @@ export async function request<T>(
   const { idempotencyKey, headers, ...rest } = options;
   const mergedHeaders: Record<string, string> = {
     "Content-Type": "application/json",
-    ...getAuthHeaders(),
+    ...(await getAuthHeaders(path)),
     ...(headers as Record<string, string> | undefined),
   };
   if (idempotencyKey) {
