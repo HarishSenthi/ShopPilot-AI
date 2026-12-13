@@ -2,7 +2,9 @@ import type { NextConfig } from "next";
 
 const backendOrigin =
   process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8000";
-const vercelDemo = process.env.VERCEL === "1" && process.env.SHOPPILOT_LIVE_WORKSPACE !== "true";
+const hostedDemo =
+  (process.env.VERCEL === "1" || process.env.NETLIFY === "true") &&
+  process.env.SHOPPILOT_LIVE_WORKSPACE !== "true";
 const demoRoutes = {
   dashboard: "/",
   inventory: "/inventory",
@@ -24,7 +26,7 @@ const nextConfig: NextConfig = {
     : {}),
   poweredByHeader: false,
   async redirects() {
-    if (!vercelDemo) return [];
+    if (!hostedDemo) return [];
     return Object.entries(demoRoutes).map(([page, route]) => ({
       source: `/${page}`,
       destination: `/demo/index.html#${route}`,
