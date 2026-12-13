@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 def _extract_response_text(response: Any) -> str:
     """Extract plain text from an Adaption Responses API object safely."""
+    if getattr(response, "status", None) in {"failed", "incomplete", "cancelled"}:
+        return ""
     direct = getattr(response, "output_text", None)
     if isinstance(direct, str) and direct.strip():
         return direct.strip()
@@ -32,9 +34,13 @@ def _extract_response_text(response: Any) -> str:
     if isinstance(output_items, list):
         chunks: list[str] = []
         for item in output_items:
+            if getattr(item, "type", "message") != "message":
+                continue
             content_list = getattr(item, "content", None)
             if isinstance(content_list, list):
                 for block in content_list:
+                    if getattr(block, "type", "output_text") != "output_text":
+                        continue
                     text = getattr(block, "text", None)
                     if isinstance(text, str) and text.strip():
                         chunks.append(text.strip())
@@ -42,6 +48,10 @@ def _extract_response_text(response: Any) -> str:
             return "\n".join(chunks)
 
     return ""
+
+
+def _usable_text(text: str) -> bool:
+    return bool(text) and not any(tag in text.lower() for tag in ("<think>", "</think>"))
 
 
 class AdaptionService:
@@ -126,7 +136,7 @@ class AdaptionService:
                     timeout=timeout,
                 )
                 text = _extract_response_text(response)
-            if text and "<think>" not in text:
+            if _usable_text(text):
                 return text[:1600]
             logger.warning("%s review empty or contains internal reasoning", role)
         except Exception as exc:
@@ -140,6 +150,7 @@ class AdaptionService:
         with ThreadPoolExecutor(max_workers=2) as pool:
             pending = {role: pool.submit(self._review, role, payload) for role in self.specialists}
             reviews = {role: note for role, job in pending.items() if (note := job.result())}
+        logger.info("Reviews included for summary: %s", ", ".join(sorted(reviews)) or "none")
         if not reviews:
             return payload, instructions
         return (
@@ -193,14 +204,14 @@ class AdaptionService:
                 model=self.model,
                 instructions=instructions,
                 input=payload,
-                max_output_tokens=350,
+                max_output_tokens=1536 if self.specialists else 350,
                 temperature=0.2,
                 timeout=self.timeout_seconds,
             )
             text = _extract_response_text(response)
-            if text:
+            if _usable_text(text):
                 return text
-            logger.warning("Adaption returned empty narrative; using deterministic fallback.")
+            logger.warning("Adaption returned unusable narrative; using deterministic fallback.")
         except AdaptionError as exc:
             logger.warning("Adaption API error during narration (%s); using fallback.", type(exc))
         except Exception as exc:
@@ -235,7 +246,7 @@ class AdaptionService:
             f"{lang_directive} "
             "Answer the shop owner's question using ONLY the verified database facts provided. "
             "If data is missing, say so explicitly. "
-            "Never invent figures or promise database writes."
+            "Never invent figures, promise database writes or output internal reasoning."
         )
         prompt_payload = {
             "question": question,
@@ -247,12 +258,12 @@ class AdaptionService:
                 model=self.model,
                 instructions=instructions,
                 input=payload,
-                max_output_tokens=400,
+                max_output_tokens=1536 if self.specialists else 400,
                 temperature=0.2,
                 timeout=self.timeout_seconds,
             )
             text = _extract_response_text(response)
-            return text or None
+            return text if _usable_text(text) else None
         except AdaptionError as exc:
             logger.warning("Adaption API error in Copilot (%s); falling back.", type(exc))
             return None

@@ -76,3 +76,6 @@ venv/
 
 # Do not upload nested repository
 /ShopPilot-AI/
+
+# Blank Windows demo template only
+!/.env.demo.example

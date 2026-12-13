@@ -158,3 +158,44 @@ def test_local_review_routing(monkeypatch):
         "customer": "customer",
         "finance": "finance",
     }
+
+
+def test_trained_summary_delivery(monkeypatch, caplog):
+    calls = {}
+
+    def post(url, **kwargs):
+        assert not kwargs["headers"]
+        role = kwargs["json"]["model"]
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": "private " + role}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    provider = service(calls, local_qwen_reviews=True)
+    provider.model = "stack/shoppilot-qwen-summary"
+    with caplog.at_level("INFO", logger="app.services.adaption_service"):
+        assert ask(provider) == provider.model + " result"
+    data = json.loads(calls[provider.model]["input"])
+    assert data["advisory_opinions"] == {
+        "customer": "private customer",
+        "finance": "private finance",
+    }
+    assert "Reviews included for summary: customer, finance" in caplog.text
+    assert "private customer" not in caplog.text
+    assert "private finance" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "status, message",
+    [
+        ("incomplete", "partial answer"),
+        ("completed", "<think>private</think>"),
+        ("completed", "private</think>"),
+    ],
+)
+def test_unusable_summary_falls_back(status, message):
+    response = SimpleNamespace(status=status, output_text=message)
+    client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: response))
+    assert ask(AdaptionService(Settings(_env_file=None), client=client)) is None
