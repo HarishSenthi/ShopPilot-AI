@@ -1,6 +1,22 @@
 @echo off
-setlocal
+setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
+if not exist ".env.demo" copy /y ".env.demo.example" ".env.demo" >nul
+if not exist ".env.demo" (
+  echo Could not create .env.demo from .env.demo.example.
+  if not defined SHOPPILOT_WRAPPED pause
+  exit /b 1
+)
+if /i "%~1"=="trained" (
+  set "SHOPPILOT_TRAINED_REVIEWS=true"
+  call :configure_key
+  if errorlevel 1 (
+    echo Could not configure the key. Check the private .env.demo file and try again.
+    if not defined SHOPPILOT_WRAPPED pause
+    exit /b 1
+  )
+)
+echo Checking Docker Desktop...
 where docker >nul 2>&1
 if errorlevel 1 (
   echo Docker Desktop is required. Windows may ask for administrator approval.
@@ -24,21 +40,6 @@ if errorlevel 1 (
   goto install
 )
 :ready
-if not exist ".env.demo" copy /y ".env.demo.example" ".env.demo" >nul
-if not exist ".env.demo" (
-  echo Could not create .env.demo from .env.demo.example.
-  pause
-  exit /b 1
-)
-if /i "%~1"=="trained" (
-  set "SHOPPILOT_TRAINED_REVIEWS=true"
-  call :configure_key
-  if errorlevel 1 (
-    echo Could not configure the key. Check the private .env.demo file and try again.
-    pause
-    exit /b 1
-  )
-)
 set "dc=docker compose -p shoppilot-demo --env-file .env.demo -f compose.demo.yaml"
 if /i "%~1"=="trained" set "dc=%dc% -f compose.specialists.yaml"
 echo Building ShopPilot. The first run may take several minutes.
@@ -48,18 +49,19 @@ if errorlevel 1 goto failed
 if errorlevel 1 goto failed
 start "" "http://127.0.0.1:3000/copilot"
 echo ShopPilot is running. Use Stop-ShopPilot.cmd when finished.
-pause
+if not defined SHOPPILOT_WRAPPED pause
 exit /b 0
 
 :install
+if exist "%ProgramFiles%\Docker\Docker\Docker Desktop.exe" docker info
 echo Finish installing or starting Docker Desktop, restart Windows if requested, then run this file again.
-pause
+if not defined SHOPPILOT_WRAPPED pause
 exit /b 1
 
 :failed
 echo Check Docker Desktop, free disk space and ports 3000 and 8000.
 %dc% ps
-pause
+if not defined SHOPPILOT_WRAPPED pause
 exit /b 1
 
 :configure_key
