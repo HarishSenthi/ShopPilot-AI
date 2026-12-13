@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Float, Html, Line, OrbitControls, RoundedBox } from "@react-three/drei";
+import { Float, Line, OrbitControls, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 
 export type NetworkNodeId =
@@ -22,21 +22,27 @@ export interface NetworkNodeMeta {
   pos: [number, number, number];
 }
 
+type NodeLabel = Pick<NetworkNodeMeta, "id" | "label" | "pos">;
+
 function AgentNetworkScene({
   nodes,
+  labels,
+  labelButtons,
   selectedId,
   onSelect,
 }: {
   nodes: NetworkNodeMeta[];
+  labels: NodeLabel[];
+  labelButtons: ReadonlyMap<NetworkNodeId, HTMLButtonElement>;
   selectedId: NetworkNodeId;
   onSelect: (id: NetworkNodeId) => void;
 }) {
   const coreRef = useRef<THREE.Mesh>(null);
   const pulseRefs = useRef<Array<THREE.Mesh | null>>([]);
+  const projected = useRef(new THREE.Vector3());
   const specialists = nodes.filter((n) => n.id !== "central_manager");
-  const central = nodes.find((n) => n.id === "central_manager");
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera, size }) => {
     const t = clock.getElapsedTime();
     if (coreRef.current) {
       coreRef.current.rotation.y = t * 0.35;
@@ -51,6 +57,17 @@ function AgentNetworkScene({
         THREE.MathUtils.lerp(sp.pos[2], 0, frac),
       );
     });
+    for (const { id, pos } of labels) {
+      const button = labelButtons.get(id);
+      if (!button) continue;
+      const point = projected.current.set(...pos).project(camera);
+      const visible = Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1;
+      button.style.visibility = visible ? "visible" : "hidden";
+      if (visible) {
+        button.style.left = `${(point.x + 1) * size.width / 2}px`;
+        button.style.top = `${(1 - point.y) * size.height / 2}px`;
+      }
+    }
   });
 
   return (
@@ -90,19 +107,6 @@ function AgentNetworkScene({
             />
           </mesh>
         </Float>
-        <Html position={[0, 1.02, 0]} center distanceFactor={9}>
-          <button
-            type="button"
-            onClick={() => onSelect("central_manager")}
-            className={`whitespace-nowrap rounded-md border px-3 py-1 text-[11px] font-medium shadow transition-colors ${
-              selectedId === "central_manager"
-                ? "border-[#B58B64] bg-[#B58B64] text-[#FFFEFA]"
-                : "border-[#2C3B32] bg-[#19251F]/95 text-[#F4F1E9] hover:border-[#B58B64]"
-            }`}
-          >
-            {central?.label ?? "Central AI Manager"}
-          </button>
-        </Html>
       </group>
 
       {/* 5 Specialist Nodes */}
@@ -126,19 +130,6 @@ function AgentNetworkScene({
                   roughness={0.4}
                 />
               </RoundedBox>
-              <Html position={[0, 0.76, 0]} center distanceFactor={9}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(sp.id)}
-                  className={`whitespace-nowrap rounded-md border px-2.5 py-1 text-[10px] font-medium shadow transition-colors ${
-                    active
-                      ? "border-[#F4F1E9] bg-[#F4F1E9] text-[#19251F]"
-                      : "border-[#2C3B32] bg-[#19251F]/95 text-[#D9D7CC] hover:border-[#527464]"
-                  }`}
-                >
-                  {sp.label}
-                </button>
-              </Html>
             </group>
 
             <Line
@@ -179,6 +170,15 @@ export function AgentNetworkR3F({
   selectedId: NetworkNodeId;
   onSelect: (id: NetworkNodeId) => void;
 }) {
+  const labelButtons = useRef(new Map<NetworkNodeId, HTMLButtonElement>());
+  const labels: NodeLabel[] = [{
+    id: "central_manager",
+    label: nodes.find((node) => node.id === "central_manager")?.label ?? "Central AI Manager",
+    pos: [0, 1.37, 0],
+  }];
+  for (const { id, label, pos: [x, y, z] } of nodes) {
+    if (id !== "central_manager") labels.push({ id, label, pos: [x, y + 0.76, z] });
+  }
   return (
     <div className="relative h-[380px] w-full overflow-hidden rounded-lg border border-[#2C3B32] bg-[#19251F] sm:h-[420px]">
       <div className="pointer-events-none absolute left-4 top-4 z-10 flex flex-wrap items-center gap-2">
@@ -193,10 +193,35 @@ export function AgentNetworkR3F({
         <color attach="background" args={["#19251F"]} />
         <AgentNetworkScene
           nodes={nodes}
+          labels={labels}
+          labelButtons={labelButtons.current}
           selectedId={selectedId}
           onSelect={onSelect}
         />
       </Canvas>
+      <div className="pointer-events-none absolute inset-0">
+        {labels.map(({ id, label }) => (
+          <button
+            key={id}
+            ref={(button) => {
+              if (button) labelButtons.current.set(id, button);
+              else labelButtons.current.delete(id);
+            }}
+            type="button"
+            aria-pressed={selectedId === id}
+            onClick={() => onSelect(id)}
+            className={`pointer-events-auto invisible absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md border px-2.5 py-1 text-[10px] font-medium shadow transition-colors ${
+              selectedId === id
+                ? id === "central_manager"
+                  ? "border-[#B58B64] bg-[#B58B64] text-[#FFFEFA]"
+                  : "border-[#F4F1E9] bg-[#F4F1E9] text-[#19251F]"
+                : "border-[#2C3B32] bg-[#19251F]/95 text-[#D9D7CC] hover:border-[#527464]"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
