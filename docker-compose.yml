@@ -32,9 +32,10 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://postgres:postgres@postgres:5432/shoppilot}
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
-      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-dev-supabase-jwt-secret-change-in-production}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
       SUPABASE_JWT_AUDIENCE: ${SUPABASE_JWT_AUDIENCE:-authenticated}
       AUTH_DEV_BYPASS: ${AUTH_DEV_BYPASS:-false}
+      WRITE_REQUESTS_PER_MINUTE: ${WRITE_REQUESTS_PER_MINUTE:-120}
       ADAPTION_API_KEY: ${ADAPTION_API_KEY:-}
       CUSTOMER_MODEL: ${CUSTOMER_MODEL:-}
       FINANCE_MODEL: ${FINANCE_MODEL:-}

@@ -123,3 +123,9 @@ The backend container automatically runs `alembic upgrade head` on startup and b
 ## Marketing Agent
 
 See [the Marketing Agent guide](docs/marketing_agent.md) for the local demo, versioned API, dataset audit, and optional model training.
+
+## Security settings
+
+Production requires real Supabase JWT settings and rejects development authentication, debug logging, and SQL echo. API documentation is available in development. Use exact origins in `CORS_ORIGINS`, such as `https://shop.example`, when accessing the API from another origin.
+
+`WRITE_REQUESTS_PER_MINUTE` defaults to 120 authenticated submissions per user per backend worker. A limited request receives HTTP 429 with `Retry-After`. Use a shared ingress limiter for a deployment-wide limit across multiple workers or to throttle unauthenticated traffic.

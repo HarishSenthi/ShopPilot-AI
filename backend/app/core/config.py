@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -35,6 +36,7 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str | None = Field(default=None, repr=False)
     supabase_jwt_audience: str = Field(default="authenticated")
     auth_dev_bypass: bool = Field(default=False)
+    write_requests_per_minute: int = Field(default=120, ge=1, le=10000)
 
     # Adaption AI (Phase 8+)
     adaption_api_key: str | None = Field(default=None, repr=False)
@@ -81,9 +83,30 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_safety(self) -> "Settings":
-        """Ensure insecure dev flags cannot be enabled in production."""
-        if self.environment.lower() == "production" and self.auth_dev_bypass:
-            raise ValueError("auth_dev_bypass cannot be enabled in production.")
+        """Validate browser origins and keep development settings out of production."""
+        for origin in self.cors_origins:
+            parsed = urlsplit(origin)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.hostname
+                or "*" in origin
+                or parsed.username is not None
+                or origin != f"{parsed.scheme}://{parsed.netloc}"
+            ):
+                raise ValueError("CORS origins must be exact HTTP or HTTPS origins.")
+        environment = self.environment.lower()
+        if self.auth_dev_bypass and environment not in {"development", "test"}:
+            raise ValueError("auth_dev_bypass is restricted to development and test.")
+        if environment == "production":
+            if self.database_echo or self.log_level.upper() in {"DEBUG", "TRACE"}:
+                raise ValueError("Debug and SQL echo logging are disabled in production.")
+            secret = self.supabase_jwt_secret
+            if secret and (
+                len(secret.encode()) < 32
+                or secret.endswith("change-in-production")
+                or secret.startswith("replace-with-")
+            ):
+                raise ValueError("Configure a strong Supabase JWT secret or use JWKS verification.")
         return self
 
     @property

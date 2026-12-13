@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError, PyJWKClient
 from pydantic import BaseModel
@@ -80,6 +80,7 @@ def decode_supabase_jwt(token: str, settings: Settings) -> AuthenticatedUser:
             signing_key,  # type: ignore[arg-type]
             algorithms=algorithms,
             audience=settings.supabase_jwt_audience,
+            options={"require": ["exp", "sub"]},
         )
     except InvalidTokenError as exc:
         raise HTTPException(
@@ -110,28 +111,37 @@ def decode_supabase_jwt(token: str, settings: Settings) -> AuthenticatedUser:
 
 
 def get_current_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     settings: Annotated[Settings, Depends(get_settings)],
     x_dev_user_id: Annotated[str | None, Header(alias="X-Dev-User-Id")] = None,
 ) -> AuthenticatedUser:
     """Resolve authenticated user from Bearer JWT or explicit local dev header."""
     if credentials is not None and credentials.credentials:
-        return decode_supabase_jwt(credentials.credentials, settings)
-
-    if settings.auth_dev_bypass and settings.environment.lower() != "production" and x_dev_user_id:
+        user = decode_supabase_jwt(credentials.credentials, settings)
+    elif (
+        settings.auth_dev_bypass
+        and settings.environment.lower() in {"development", "test"}
+        and x_dev_user_id
+    ):
         try:
-            return AuthenticatedUser(user_id=uuid.UUID(x_dev_user_id), role="authenticated")
+            user = AuthenticatedUser(user_id=uuid.UUID(x_dev_user_id), role="authenticated")
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="X-Dev-User-Id must be a valid UUID.",
             ) from exc
 
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication credentials were not provided.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication credentials were not provided.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        request.app.state.write_rate_limit.check(user.user_id)
+    return user
 
 
 def require_shop_member(
