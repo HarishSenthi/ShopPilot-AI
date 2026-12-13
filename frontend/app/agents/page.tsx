@@ -28,6 +28,7 @@ import type {
 import {
   Badge,
   Button,
+  ButtonLink,
   Card,
   CardContent,
   CardHeader,
@@ -194,12 +195,10 @@ export default function AgentsCommandCenterPage() {
       subtitle="Live 6-agent LangGraph orchestration validated by deterministic OR-Tools"
       actions={
         <>
-          <Link href="/decision-war-room">
-            <Button variant="secondary" size="sm">
-              Open Decision War Room
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
+          <ButtonLink href="/decision-war-room" variant="secondary" size="sm">
+            Open Decision War Room
+            <ArrowRight className="h-3.5 w-3.5" />
+          </ButtonLink>
           <Button
             variant="emerald"
             size="sm"

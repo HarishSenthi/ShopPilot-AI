@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -75,8 +75,38 @@ export function AppShell({
   } = useShop();
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileDrawer = useRef<HTMLDialogElement>(null);
+  const alerts = useRef<HTMLDivElement>(null);
+  const alertsButton = useRef<HTMLButtonElement>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !alerts.current?.contains(event.target)) setNotifOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setNotifOpen(false);
+      alertsButton.current?.focus();
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [notifOpen]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const closeOnResize = () => {
+      if (desktop.matches) mobileDrawer.current?.close();
+    };
+    desktop.addEventListener("change", closeOnResize);
+    return () => desktop.removeEventListener("change", closeOnResize);
+  }, []);
 
   const labels = NAV_LABELS[language];
   const copy = UI_COPY[language];
@@ -89,7 +119,7 @@ export function AppShell({
       )
     : NAV_ITEMS;
 
-  const sidebarContent = (
+  const sidebarContent = (mode: "desktop" | "mobile") => (
     <div className="flex h-full flex-col bg-[#19251F] text-[#F4F1E9]">
       <div className="flex items-center justify-between border-b border-[#2C3B32] px-5 py-4">
         <Link href="/" className="focus:outline-none">
@@ -97,7 +127,7 @@ export function AppShell({
         </Link>
         <button
           type="button"
-          onClick={() => setMobileOpen(false)}
+          onClick={() => mobileDrawer.current?.close()}
           className="rounded-md p-1.5 text-[#A6B2A9] hover:bg-[#2C3B32] hover:text-[#FFFEFA] lg:hidden"
           aria-label="Close navigation"
         >
@@ -108,13 +138,13 @@ export function AppShell({
       {/* Store Selector */}
       <div className="border-b border-[#2C3B32] px-4 py-3.5">
         <label
-          htmlFor="shop-switcher"
+          htmlFor={`shop-switcher-${mode}`}
           className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A6B2A9]"
         >
           Active Ledger Store
         </label>
         <select
-          id="shop-switcher"
+          id={`shop-switcher-${mode}`}
           value={activeShop?.id ?? ""}
           onChange={(e) => setActiveShopId(e.target.value)}
           className="mt-1.5 w-full rounded-md border border-[#2C3B32] bg-[#121A16] px-2.5 py-2 text-xs font-medium text-[#F4F1E9] focus:border-[#527464] focus:outline-none"
@@ -143,7 +173,8 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setMobileOpen(false)}
+              aria-current={active ? "page" : undefined}
+              onClick={() => mobileDrawer.current?.close()}
               className={cn(
                 "group flex items-center justify-between px-3 py-2 text-[13px] font-medium transition-colors",
                 active
@@ -200,24 +231,26 @@ export function AppShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-[#F4F1E9] text-[#222923] dark:bg-[#121A16] dark:text-[#F4F1E9]">
+    <div className="shop-workspace flex min-h-screen bg-[#F4F1E9] text-[#222923] dark:bg-[#121A16] dark:text-[#F4F1E9]">
+      <a className="polish-skip" href="#workspace-main">Skip to content</a>
       {/* Desktop Persistent Sidebar */}
       <aside className="hidden w-60 shrink-0 border-r border-[#2C3B32] lg:block">
-        <div className="sticky top-0 h-screen">{sidebarContent}</div>
+        <div className="sticky top-0 h-screen">{sidebarContent("desktop")}</div>
       </aside>
 
       {/* Mobile Collapsible Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-[#19251F]/65"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative z-10 h-full w-64 max-w-[85vw] border-r border-[#2C3B32]">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
+      <dialog
+        ref={mobileDrawer}
+        id="workspace-mobile-navigation"
+        aria-label="Workspace navigation"
+        className="original-workspace-drawer lg:hidden"
+        onClose={() => setMobileOpen(false)}
+        onClick={(event) => {
+          if (event.currentTarget === event.target) mobileDrawer.current?.close();
+        }}
+      >
+        {sidebarContent("mobile")}
+      </dialog>
 
       {/* Main Workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -227,7 +260,12 @@ export function AppShell({
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => setMobileOpen(true)}
+                onClick={() => {
+                  mobileDrawer.current?.showModal();
+                  setMobileOpen(true);
+                }}
+                aria-expanded={mobileOpen}
+                aria-controls="workspace-mobile-navigation"
                 className="rounded-md border border-[#D9D7CC] bg-[#FFFEFA] p-2 text-[#222923] hover:bg-[#EBE7DC] dark:border-[#2C3B32] dark:bg-[#19251F] dark:text-[#F4F1E9] lg:hidden"
                 aria-label="Open navigation menu"
               >
@@ -261,12 +299,14 @@ export function AppShell({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.key === "Escape") setSearchQuery("");
                     if (e.key === "Enter" && filteredNav[0]) {
                       router.push(filteredNav[0].href);
                       setSearchQuery("");
                     }
                   }}
                   placeholder={copy.searchPlaceholder}
+                  aria-label={copy.searchPlaceholder}
                   className="h-8 w-52 rounded-md border border-[#D9D7CC] bg-[#FFFEFA] pl-8 pr-3 text-xs text-[#222923] placeholder:text-[#68736B] focus:border-[#527464] focus:outline-none dark:border-[#2C3B32] dark:bg-[#19251F] dark:text-[#F4F1E9]"
                 />
                 {searchQuery.trim() && filteredNav.length > 0 && (
@@ -301,9 +341,12 @@ export function AppShell({
               </button>
 
               {/* Alerts */}
-              <div className="relative">
+              <div ref={alerts} className="workspace-alert-anchor relative">
                 <button
+                  ref={alertsButton}
                   type="button"
+                  aria-expanded={notifOpen}
+                  aria-controls={notifOpen ? "workspace-alerts" : undefined}
                   onClick={() => setNotifOpen((v) => !v)}
                   className="relative inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#D9D7CC] bg-[#FFFEFA] text-[#222923] hover:bg-[#EBE7DC] dark:border-[#2C3B32] dark:bg-[#19251F] dark:text-[#F4F1E9]"
                   aria-label="View store alerts"
@@ -314,7 +357,7 @@ export function AppShell({
                   )}
                 </button>
                 {notifOpen && (
-                  <div className="atelier-elevation absolute right-0 top-10 z-40 w-80 rounded-lg border border-[#D9D7CC] bg-[#FFFEFA] p-3.5 dark:border-[#2C3B32] dark:bg-[#19251F]">
+                  <div id="workspace-alerts" className="workspace-alert-popover atelier-elevation absolute right-0 top-full z-40 mt-2 rounded-lg border border-[#D9D7CC] bg-[#FFFEFA] p-3.5 dark:border-[#2C3B32] dark:bg-[#19251F]">
                     <div className="mb-2.5 flex items-center justify-between border-b border-[#D9D7CC] pb-2 dark:border-[#2C3B32]">
                       <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#68736B]">
                         Store & AI Alerts
@@ -359,6 +402,7 @@ export function AppShell({
                 onClick={toggleDarkMode}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#D9D7CC] bg-[#FFFEFA] text-[#222923] hover:bg-[#EBE7DC] dark:border-[#2C3B32] dark:bg-[#19251F] dark:text-[#F4F1E9]"
                 aria-label="Toggle color theme"
+                aria-pressed={darkMode}
               >
                 {darkMode ? (
                   <Sun className="h-3.5 w-3.5 text-[#B58B64]" />
@@ -385,7 +429,7 @@ export function AppShell({
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 sm:p-6">
+        <main id="workspace-main" tabIndex={-1} className="mx-auto w-full max-w-[1400px] flex-1 p-4 sm:p-6">
           {children}
         </main>
       </div>

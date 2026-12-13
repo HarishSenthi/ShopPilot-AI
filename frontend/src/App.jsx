@@ -3,9 +3,9 @@ import { Activity, ArrowRight, Boxes, ChevronDown, FlaskConical, LayoutGrid, Log
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { WorkspaceProvider, useWorkspace } from './lib/workspace.jsx';
 import { AsyncState, Button, Empty, Field, Notice, Status } from './components/ui.jsx';
-import { Dashboard } from './pages/Dashboard.jsx';
-import { Inventory, Sales, Finance } from './pages/Operations.jsx';
-import { DecisionLab } from './pages/DecisionLab.jsx';
+import { Dashboard } from './views/Dashboard.jsx';
+import { Inventory, Sales, Finance } from './views/Operations.jsx';
+import { DecisionLab } from './views/DecisionLab.jsx';
 import mark from '/mark.svg';
 
 const navigation = [

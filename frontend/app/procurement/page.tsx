@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PackageCheck, Truck } from "lucide-react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { useShop } from "@/components/providers/shop-provider";
 import {
   Badge,
-  Button,
+  ButtonLink,
   Card,
   CardContent,
   CardHeader,
@@ -50,11 +49,9 @@ export default function ProcurementPage() {
       title="Procurement & Supplier Terms"
       subtitle="Supplier unit prices, MOQs, pack sizes, and OR-Tools order recommendations"
       actions={
-        <Link href="/decision-war-room">
-          <Button variant="primary" size="sm">
-            Approve Orders in War Room
-          </Button>
-        </Link>
+        <ButtonLink href="/decision-war-room" variant="primary" size="sm">
+          Approve Orders in War Room
+        </ButtonLink>
       }
     >
       <div className="space-y-6">

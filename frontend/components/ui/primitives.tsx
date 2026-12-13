@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ComponentProps, HTMLAttributes, ReactNode } from "react";
+import Link from "next/link";
 import { AlertTriangle, Inbox } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -10,7 +11,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-lg border border-[#D9D7CC] bg-[#FFFEFA] transition-colors dark:border-[#2C3B32] dark:bg-[#19251F]",
+        "min-w-0 rounded-lg border border-[#D9D7CC] bg-[#FFFEFA] transition-colors dark:border-[#2C3B32] dark:bg-[#19251F]",
         className,
       )}
       {...props}
@@ -53,12 +54,12 @@ const BADGE_STYLES: Record<BadgeVariant, string> = {
   neutral:
     "bg-[#F4F1E9] text-[#222923] border-[#D9D7CC] dark:bg-[#2C3B32]/60 dark:text-[#D9D7CC] dark:border-[#2C3B32]",
   emerald:
-    "bg-[#527464]/12 text-[#347A58] border-[#527464]/25 dark:bg-[#527464]/20 dark:text-[#B9D4C5] dark:border-[#527464]/40",
+    "bg-[#527464]/12 text-[#295e43] border-[#527464]/25 dark:bg-[#527464]/20 dark:text-[#B9D4C5] dark:border-[#527464]/40",
   indigo:
-    "bg-[#567C8B]/12 text-[#567C8B] border-[#567C8B]/25 dark:bg-[#567C8B]/20 dark:text-[#B3CBD4] dark:border-[#567C8B]/40",
+    "bg-[#567C8B]/12 text-[#395e6e] border-[#567C8B]/25 dark:bg-[#567C8B]/20 dark:text-[#B3CBD4] dark:border-[#567C8B]/40",
   amber:
-    "bg-[#A87835]/12 text-[#A87835] border-[#A87835]/25 dark:bg-[#A87835]/20 dark:text-[#DFB985] dark:border-[#A87835]/40",
-  red: "bg-[#B6504C]/12 text-[#B6504C] border-[#B6504C]/25 dark:bg-[#B6504C]/20 dark:text-[#E59E9B] dark:border-[#B6504C]/40",
+    "bg-[#A87835]/12 text-[#795017] border-[#A87835]/25 dark:bg-[#A87835]/20 dark:text-[#DFB985] dark:border-[#A87835]/40",
+  red: "bg-[#B6504C]/12 text-[#923b36] border-[#B6504C]/25 dark:bg-[#B6504C]/20 dark:text-[#E59E9B] dark:border-[#B6504C]/40",
   navy: "bg-[#19251F] text-[#F4F1E9] border-[#2C3B32]",
   copper:
     "bg-[#B58B64]/14 text-[#875F3B] border-[#B58B64]/30 dark:bg-[#B58B64]/20 dark:text-[#DFBE9F] dark:border-[#B58B64]/40",
@@ -107,6 +108,17 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
   lg: "h-11 px-5 text-sm rounded-lg",
 };
 
+const buttonClass = "polished-control inline-flex items-center justify-center gap-2 font-medium disabled:pointer-events-none disabled:opacity-50 cursor-pointer";
+
+export function ButtonLink({
+  variant = "primary",
+  size = "md",
+  className,
+  ...props
+}: ComponentProps<typeof Link> & { variant?: ButtonVariant; size?: ButtonSize }) {
+  return <Link {...props} className={cn(buttonClass, BUTTON_VARIANTS[variant], BUTTON_SIZES[size], className)} />;
+}
+
 export function Button({
   variant = "primary",
   size = "md",
@@ -121,7 +133,7 @@ export function Button({
     <button
       disabled={disabled}
       className={cn(
-        "inline-flex items-center justify-center gap-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#527464]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#F4F1E9] disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+        buttonClass,
         BUTTON_VARIANTS[variant],
         BUTTON_SIZES[size],
         className,
@@ -135,7 +147,7 @@ export function Skeleton({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "animate-pulse rounded-lg bg-[#D9D7CC]/60 dark:bg-[#2C3B32]",
+        "motion-safe:animate-pulse rounded-lg bg-[#D9D7CC]/60 dark:bg-[#2C3B32]",
         className,
       )}
     />

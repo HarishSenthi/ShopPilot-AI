@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FlaskConical, Megaphone, Sparkles } from "lucide-react";
 
 import { AppShell } from "@/components/layout/app-shell";
@@ -8,6 +7,7 @@ import { useShop } from "@/components/providers/shop-provider";
 import {
   Badge,
   Button,
+  ButtonLink,
   Card,
   CardContent,
   CardHeader,
@@ -29,12 +29,10 @@ export default function MarketingPage() {
       subtitle="Targeted clearance & bundle offers for near-expiry or overstocked items only"
       actions={
         <>
-          <Link href="/decision-lab">
-            <Button variant="secondary" size="sm">
-              <FlaskConical className="h-3.5 w-3.5 text-[#B58B64]" />
-              Test Discounts in Decision Lab
-            </Button>
-          </Link>
+          <ButtonLink href="/decision-lab" variant="secondary" size="sm">
+            <FlaskConical className="h-3.5 w-3.5 text-[#B58B64]" />
+            Test Discounts in Decision Lab
+          </ButtonLink>
           <Button
             variant="emerald"
             size="sm"

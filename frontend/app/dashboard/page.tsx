@@ -26,6 +26,7 @@ import { useShop } from "@/components/providers/shop-provider";
 import {
   Badge,
   Button,
+  ButtonLink,
   Card,
   CardContent,
   CardHeader,
@@ -110,12 +111,10 @@ export default function DashboardPage() {
       }
       actions={
         <>
-          <Link href="/decision-war-room">
-            <Button variant="secondary" size="sm">
-              <ShieldAlert className="h-3.5 w-3.5 text-[#A87835]" />
-              Decision War Room
-            </Button>
-          </Link>
+          <ButtonLink href="/decision-war-room" variant="secondary" size="sm">
+            <ShieldAlert className="h-3.5 w-3.5 text-[#A87835]" />
+            Decision War Room
+          </ButtonLink>
           <Button
             variant="emerald"
             size="sm"
@@ -144,11 +143,9 @@ export default function DashboardPage() {
             title="No shop selected"
             description="Create a shop in Settings or seed the demo kirana store to see live metrics."
             action={
-              <Link href="/settings">
-                <Button variant="primary" size="sm">
-                  Go to Settings
-                </Button>
-              </Link>
+              <ButtonLink href="/settings" variant="primary" size="sm">
+                Go to Settings
+              </ButtonLink>
             }
           />
         ) : (
@@ -290,16 +287,12 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-2">
-                  <Link href="/agents">
-                    <Button variant="secondary" size="sm">
-                      Command Center
-                    </Button>
-                  </Link>
-                  <Link href="/decision-war-room">
-                    <Button variant="primary" size="sm">
-                      War Room
-                    </Button>
-                  </Link>
+                  <ButtonLink href="/agents" variant="secondary" size="sm">
+                    Command Center
+                  </ButtonLink>
+                  <ButtonLink href="/decision-war-room" variant="primary" size="sm">
+                    War Room
+                  </ButtonLink>
                 </div>
               </CardContent>
             </Card>
