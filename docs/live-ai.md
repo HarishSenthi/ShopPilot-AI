@@ -4,11 +4,15 @@
 
 1. Start Docker Desktop and run `Start-Trained-Agents.cmd` from the repo root.
    It creates `.env.demo` from the blank `.env.demo.example` if needed.
-2. In the private `.env.demo`, fill in `ADAPTION_API_KEY` with access to all three
-   runs and the summary stack. If upgrading an older demo, set
-   `ADAPTION_MODEL=stack/shoppilot-qwen-summary` to select Qwen.
-   Existing files are preserved. Shell variables take priority.
-3. Save and rerun `Start-Trained-Agents.cmd`. Open [Copilot](http://127.0.0.1:3000/copilot)
+2. At the masked prompt, paste your Adaption key and press Enter. The launcher
+   fills the blank ADAPTION_API_KEY line in the local Git-ignored `.env.demo`
+   and continues automatically. This file stores the key in plain text. Keep
+   it private and exclude it when sharing the folder. A key already set in the
+   environment or file skips the prompt. To replace it, clear the value in
+   the private file and restart the launcher with no shell override.
+3. Use a key with access to all three runs and the summary stack. Older demos
+   should set `ADAPTION_MODEL=stack/shoppilot-qwen-summary` in the private file.
+   Open [Copilot](http://127.0.0.1:3000/copilot)
    and ask “Should I discount products that expire soon given my cash reserve?”
    Stop the demo with `Stop-ShopPilot.cmd`.
 

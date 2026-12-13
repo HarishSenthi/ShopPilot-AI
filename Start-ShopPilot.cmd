@@ -32,14 +32,11 @@ if not exist ".env.demo" (
 )
 if /i "%~1"=="trained" (
   set "SHOPPILOT_TRAINED_REVIEWS=true"
-  if not defined ADAPTION_API_KEY (
-    findstr /r /c:"^ADAPTION_API_KEY=[^ ]" ".env.demo" >nul
-    if errorlevel 1 (
-      echo Enter ADAPTION_API_KEY in the private .env.demo file, save it and run this launcher again.
-      start "" notepad.exe ".env.demo"
-      pause
-      exit /b 1
-    )
+  call :configure_key
+  if errorlevel 1 (
+    echo Could not configure the key. Check the private .env.demo file and try again.
+    pause
+    exit /b 1
   )
 )
 set "dc=docker compose -p shoppilot-demo --env-file .env.demo -f compose.demo.yaml"
@@ -64,3 +61,22 @@ echo Check Docker Desktop, free disk space and ports 3000 and 8000.
 %dc% ps
 pause
 exit /b 1
+
+:configure_key
+if defined ADAPTION_API_KEY exit /b 0
+powershell.exe -NoLogo -NoProfile -Command ^
+  "$ErrorActionPreference = 'Stop'; try {" ^
+  "$file = Get-Item -Force -LiteralPath '.env.demo';" ^
+  "if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 1 };" ^
+  "$lines = [IO.File]::ReadAllLines($file.FullName);" ^
+  "$slots = @(for ($i=0; $i -lt $lines.Length; $i++) { if ($lines[$i] -cmatch '^\s*ADAPTION_API_KEY\s*=') { $i } });" ^
+  "if ($slots.Count -ne 1) { exit 1 }; $index = $slots[0];" ^
+  "if ($lines[$index] -cnotmatch '^\s*ADAPTION_API_KEY\s*=\s*$') { exit 0 };" ^
+  "Write-Host 'The key will be saved in plain text in your local .env.demo. Press Ctrl+C to cancel.';" ^
+  "$secret = Read-Host 'Paste your Adaption API key and press Enter' -AsSecureString;" ^
+  "$value = [Net.NetworkCredential]::new('', $secret).Password.Trim();" ^
+  "if ($value -notmatch '^[A-Za-z0-9._~+/=-]+$') { exit 1 };" ^
+  "$lines[$index] = 'ADAPTION_API_KEY=' + $value;" ^
+  "[IO.File]::WriteAllLines($file.FullName, $lines, [Text.UTF8Encoding]::new($false));" ^
+  "exit 0 } catch { exit 1 }"
+exit /b %errorlevel%
