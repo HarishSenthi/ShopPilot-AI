@@ -51,3 +51,28 @@ venv/
 *.db
 *.sqlite
 *.sqlite3
+
+# Next.js generated files
+.next/
+node_modules/
+*.tsbuildinfo
+
+# Python generated files
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Local databases
+*.db
+*.sqlite3
+
+# Do not upload nested repository
+/ShopPilot-AI/
