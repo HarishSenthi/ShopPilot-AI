@@ -22,6 +22,13 @@ def test_vercel_database_alias_selects_psycopg(monkeypatch):
     assert Settings(database_url="sqlite://", _env_file=None).database_url == "sqlite://"
 
 
+def test_empty_manual_url_falls_back_to_supabase_integration(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("POSTGRES_URL", "postgresql://general.example/shop")
+    monkeypatch.setenv("SHOPPILOT_STORAGE_POSTGRES_URL", "postgresql://production.example/shop")
+    assert Settings(_env_file=None).database_url == "postgresql+psycopg://production.example/shop"
+
+
 def test_hosted_auth_requires_the_configured_supabase_issuer():
     user_id = uuid.uuid4()
     token = make_supabase_jwt(user_id)

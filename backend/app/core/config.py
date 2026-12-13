@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
         extra="ignore",
         case_sensitive=False,
     )
@@ -32,7 +33,9 @@ class Settings(BaseSettings):
     database_url: str | None = Field(
         default=None,
         repr=False,
-        validation_alias=AliasChoices("database_url", "POSTGRES_URL"),
+        validation_alias=AliasChoices(
+            "database_url", "SHOPPILOT_STORAGE_POSTGRES_URL", "POSTGRES_URL"
+        ),
     )
     database_echo: bool = Field(default=False)
     supabase_url: str | None = Field(default=None)
