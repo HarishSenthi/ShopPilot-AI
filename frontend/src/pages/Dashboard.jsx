@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { AlertTriangle, ArrowDownRight, CalendarDays, ChartNoAxesCombined, IndianRupee, Layers, Plus, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, FileText, IndianRupee, Layers, MessageSquare, Plus, ShieldCheck, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useShopQuery, useWorkspace } from '../lib/workspace.jsx';
 import { day, money, salesSeries } from '../lib/format.js';
@@ -39,6 +39,13 @@ export function Dashboard() {
             {sales.length === 500 && sales.at(-1)?.created_at?.slice(0, 10) >= series[0].key && <p className="table-note">The chart shows the latest 500 transactions.</p>}
           </Panel>
           <LabBanner />
+        </div>
+        <div className="overview-shortcuts" aria-label="Shop workflows">
+          {[
+            ['/command-centre', 'AI Command Centre', 'Ask about stock, sales, and budget', MessageSquare],
+            ['/war-room', 'Decision War Room', data.pending_action_plans_count + ' plans awaiting review', ShieldCheck],
+            ['/report', 'Report', 'Export your shop summary', FileText],
+          ].map(([to, title, description, Icon]) => <Link to={to} key={to} className="overview-shortcut"><span className="signal-icon"><Icon size={19} aria-hidden="true" /></span><span><strong>{title}</strong><small>{description}</small></span><ArrowUpRight size={16} aria-hidden="true" /></Link>)}
         </div>
         <div className="dashboard-row desk">
           <Panel title="Stock watch" description="Products at or below their reorder point" action={<TextLink to="/inventory">View inventory</TextLink>}>

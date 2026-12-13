@@ -50,7 +50,7 @@ export function WorkspaceProvider({ children }) {
   const ready = mode === 'demo' || Boolean(devUser || token);
   const api = useMemo(() => mode === 'demo' ? demo : createApi({ token, devUserId: devUser }), [mode, demo, token]);
   const shopLoader = useMemo(() => ready ? (signal) => api.shops(signal) : null, [api, ready]);
-  const shops = useQuery(shopLoader);
+  const shops = useQuery(shopLoader, revision);
   const shop = shops.data?.find(({ id }) => id === selection) ?? shops.data?.[0];
   const setShop = (id) => setSelection(id);
   const chooseMode = (next) => { setSelection(''); setMode(next); };

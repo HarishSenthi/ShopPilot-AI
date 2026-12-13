@@ -40,12 +40,28 @@ export function createApi({ token, devUserId, base = apiBase } = {}) {
   return {
     health: (signal) => request('/health', { signal }),
     shops: (signal) => request('/shops', { signal }),
+    createShop: (body) => request('/shops', { method: 'POST', body }),
+    updateShop: (id, body) => request(url(id, ''), { method: 'PATCH', body }),
+    members: (id, signal) => request(url(id, '/members'), { signal }),
+    saveMember: (id, body) => post(id, '/members', body),
     dashboard: (id, signal) => request(url(id, '/dashboard'), { signal }),
     inventory: (id, signal) => request(url(id, '/inventory?include_empty=true'), { signal }),
     products: (id, signal) => request(url(id, '/products'), { signal }),
     sales: (id, signal) => request(url(id, '/sales?limit=500'), { signal }),
+    reverseSale: (id, saleId, body) => post(id, '/sales/' + encodeURIComponent(saleId) + '/reverse', body),
     finance: (id, signal) => request(url(id, '/finance/summary'), { signal }),
     expenses: (id, signal) => request(url(id, '/expenses'), { signal }),
+    budget: (id, signal) => request(url(id, '/budget'), { signal }).catch((error) => {
+      if (error.status === 404) return null;
+      throw error;
+    }),
+    saveBudget: (id, body) => request(url(id, '/budget'), { method: 'PUT', body }),
+    suppliers: (id, signal) => request(url(id, '/suppliers'), { signal }),
+    supplierPrices: (id, signal) => request(url(id, '/supplier-prices'), { signal }),
+    createSupplier: (id, body) => post(id, '/suppliers', body),
+    saveSupplierPrice: (id, body) => request(url(id, '/supplier-prices'), { method: 'PUT', body }),
+    stockMovements: (id, signal) => request(url(id, '/stock-movements'), { signal }),
+    askCopilot: (id, body, signal) => request(url(id, '/copilot/ask'), { method: 'POST', body, signal }),
     analyses: (id, signal) => request(url(id, '/analyses?limit=15'), { signal }),
     analysis: (id, run, signal) => request(url(id, '/analyses/' + encodeURIComponent(run)), { signal }),
     actionPlan: (id, plan, signal) => request(url(id, '/action-plans/' + encodeURIComponent(plan)), { signal }),

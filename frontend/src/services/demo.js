@@ -1,6 +1,7 @@
 import { dateKey, decimal, toPaise, uniqueId } from '../lib/format.js';
 
-const shop = { id: 'fictional-corner-market', name: 'Corner Market', shop_type: 'Grocery shop', currency: 'INR', role: 'owner' };
+const shop = { id: 'fictional-corner-market', name: 'Corner Market', shop_type: 'grocery', currency: 'INR', locale: 'en-IN', role: 'owner' };
+const demoSupplier = { id: 'corner-wholesale', name: 'Corner Wholesale', lead_time_days: 2 };
 const demoProducts = [
   ['rice-01', 'Basmati rice', 'Grains', 'GRN-001', 50, 16, 16, 34, 1140, 1450],
   ['milk-01', 'Whole milk', 'Dairy', 'DRY-018', 42, 12, 48, 28, 39, 60],
@@ -21,8 +22,14 @@ function seed() {
   const sales = [6, 5, 4, 3, 2, 1, 0].map((ago, index) => {
     const relative = new Date();
     relative.setDate(relative.getDate() - ago);
-    const quantity = [5, 8, 6, 10, 7, 11, 9][index];
-    return { id: 'seed-' + index, sale_number: 'SP-' + (1001 + index), created_at: dateKey(relative) + 'T10:30:00', total_revenue: decimal(quantity * 166500), total_cogs: decimal(quantity * 122200), gross_profit: decimal(quantity * 44300), status: 'completed', payment_method: index % 2 ? 'upi' : 'cash', items: [] };
+    const weights = [0, 12, 28, 40, 59, 70, 86, 100];
+    const items = products.map((product, line) => {
+      const quantity = Math.floor(product.demand * weights[index + 1] / 100) - Math.floor(product.demand * weights[index] / 100);
+      return { id: 'seed-line-' + index + '-' + line, product_id: product.product_id, quantity, revenue: quantity * toPaise(product.selling_price), cost: quantity * product.cost * 100 };
+    }).filter(({ quantity }) => quantity > 0);
+    const revenue = items.reduce((sum, item) => sum + item.revenue, 0);
+    const cogs = items.reduce((sum, item) => sum + item.cost, 0);
+    return { id: 'seed-' + index, sale_number: 'SP-' + (1001 + index), created_at: dateKey(relative) + 'T10:30:00', total_revenue: decimal(revenue), total_cogs: decimal(cogs), gross_profit: decimal(revenue - cogs), status: 'completed', payment_method: index % 2 ? 'upi' : 'cash', items };
   });
   return { products, sales, expenses: [{ id: 'seed-expense', category: 'Operations', description: 'Utilities and weekly transport', amount: '3250.00', expense_date: dateKey() }], simulations: [], analyses: [], allocated: 0 };
 }
@@ -38,6 +45,16 @@ function restore() {
 
 export function createDemoApi() {
   const data = restore();
+  data.shop ??= { ...shop };
+  data.suppliers ??= [{ ...demoSupplier }];
+  data.prices ??= data.products.filter((item) => item.cost > 0).map((item) => ({
+    id: 'quote-' + item.product_id, product_id: item.product_id, supplier_id: demoSupplier.id,
+    unit_cost: decimal(Math.round(item.cost * 100)), min_order_qty: 1, pack_size: 1, max_stock_limit: null, is_preferred: true,
+  }));
+  data.movements ??= [];
+  data.members ??= [];
+  const today = new Date();
+  data.budget ??= { period_start: dateKey(today).slice(0, 7) + '-01', period_end: dateKey(new Date(today.getFullYear(), today.getMonth() + 1, 0)), total_budget: '5000.00', minimum_cash_reserve: '500.00' };
   const mutationResults = new Map();
   const save = () => {
     try { sessionStorage.setItem(storageKey, JSON.stringify({ day: dateKey(), data })); }
@@ -71,23 +88,42 @@ export function createDemoApi() {
     return {
       period_start: period + '-01', period_end: today, revenue: decimal(revenue), cogs: decimal(cogs),
       gross_profit: decimal(revenue - cogs), operating_expenses: decimal(expenses), estimated_net_profit: decimal(revenue - cogs - expenses),
-      budget_configured: true, total_budget: '5000.00', minimum_cash_reserve: '500.00', allocated_budget: decimal(data.allocated),
-      spendable_procurement_budget: decimal(Math.max(0, 450000 - data.allocated)), warnings: [],
+      budget_configured: today >= data.budget.period_start && today <= data.budget.period_end,
+      total_budget: data.budget.total_budget, minimum_cash_reserve: data.budget.minimum_cash_reserve, allocated_budget: decimal(data.allocated),
+      spendable_procurement_budget: decimal(Math.max(0, toPaise(data.budget.total_budget) - toPaise(data.budget.minimum_cash_reserve) - data.allocated)), warnings: [],
     };
   }
 
-  function optimize(budget, reserve, horizon = 14, multiplier = 1) {
+  function optimize(budget, reserve, horizon = 14, multiplier = 1, scenario = {}) {
     let remaining = Math.max(0, budget - reserve - data.allocated);
     const recommended_items = [];
     const unresolved_shortages = [];
-    const prioritized = inventory().filter(({ needs_reorder }) => needs_reorder).sort((a, b) => b.demand - a.demand);
-    const proposed = prioritized.reduce((total, item) => total + item.shortage_to_target * Math.round(item.cost * 100), 0);
+    const quoteFor = (id) => data.prices.filter((quote) => quote.product_id === id && toPaise(quote.unit_cost) > 0)
+      .sort((a, b) => Number(b.is_preferred) - Number(a.is_preferred) || toPaise(a.unit_cost) - toPaise(b.unit_cost))[0];
+    const discountFor = (id) => Number(scenario.discount_percentages?.[id] ?? 0);
+    const demandFor = (item) => Number(scenario.demand_overrides?.[item.product_id] ?? (item.demand * multiplier * (1 + discountFor(item.product_id) / 200) / 7));
+    const priorityFor = (item) => Number(scenario.product_priorities?.[item.product_id] ?? demandFor(item));
+    const unitCostFor = (item, quote) => {
+      if (!quote) return 0;
+      const replacement = scenario.supplier_price_overrides?.find((override) => override.product_id === item.product_id && (!override.supplier_id || override.supplier_id === quote.supplier_id));
+      return toPaise(replacement?.unit_cost ?? quote.unit_cost);
+    };
+    const prioritized = inventory().filter(({ needs_reorder }) => needs_reorder).map((item) => {
+      const scaled = multiplier !== 1 || scenario.demand_overrides?.[item.product_id] != null;
+      const target = scaled ? Math.max(item.target_stock, Math.round(demandFor(item) * horizon)) : item.target_stock;
+      const quote = quoteFor(item.product_id);
+      return { ...item, quote, supplierCost: unitCostFor(item, quote), shortage_to_target: Math.max(0, target - item.sellable_stock) };
+    }).sort((a, b) => priorityFor(b) - priorityFor(a));
+    const proposed = prioritized.reduce((total, item) => total + item.shortage_to_target * item.supplierCost, 0);
     for (const item of prioritized) {
-      const unit = Math.round(item.cost * 100);
-      const quantity = unit > 0 ? Math.min(item.shortage_to_target, Math.floor(remaining / unit)) : 0;
+      const { quote, supplierCost: unit } = item;
+      const pack = quote?.pack_size ?? 1;
+      const available = quote?.max_stock_limit == null ? item.shortage_to_target : Math.max(0, quote.max_stock_limit - item.sellable_stock);
+      const possible = unit ? Math.floor(Math.min(available, item.shortage_to_target, remaining / unit) / pack) * pack : 0;
+      const quantity = possible >= (quote?.min_order_qty ?? 1) ? possible : 0;
       if (quantity) {
         remaining -= quantity * unit;
-        recommended_items.push({ product_id: item.product_id, product_name: item.name, supplier_name: 'Corner Market demo supplier', recommended_qty: quantity, unit_cost: decimal(unit), line_cost: decimal(unit * quantity), priority_reason: 'Below reorder point with recorded demand.' });
+        recommended_items.push({ product_id: item.product_id, product_name: item.name, supplier_id: quote.supplier_id, supplier_name: data.suppliers.find(({ id }) => id === quote.supplier_id)?.name, recommended_qty: quantity, unit_cost: decimal(unit), line_cost: decimal(unit * quantity), priority_reason: 'Below reorder point with recorded demand.' });
       }
       if (quantity < item.shortage_to_target) unresolved_shortages.push({ product_id: item.product_id, product_name: item.name, remaining_shortage: item.shortage_to_target - quantity, reason: unit > 0 ? 'Budget constraint' : 'Supplier cost unavailable' });
     }
@@ -95,15 +131,61 @@ export function createDemoApi() {
     const projections = inventory().map((item) => {
       const qty = recommended_items.find((line) => line.product_id === item.product_id)?.recommended_qty ?? 0;
       const stock = item.sellable_stock + qty;
-      const demand = item.demand * multiplier / 7;
+      const demand = demandFor(item);
       const coverage = demand ? stock / demand : null;
-      return { product_id: item.product_id, product_name: item.name, current_stock: item.sellable_stock, recommended_purchase_qty: qty, projected_post_order_stock: stock, estimated_stock_coverage_days: coverage, stockout_risk: coverage === null || coverage >= horizon ? 'low' : coverage >= horizon / 2 ? 'medium' : 'high' };
+      const discount = discountFor(item.product_id);
+      return { product_id: item.product_id, product_name: item.name, current_stock: item.sellable_stock, recommended_purchase_qty: qty, projected_post_order_stock: stock, estimated_stock_coverage_days: coverage,
+        stockout_risk: coverage === null || coverage >= horizon / 2 ? 'low' : coverage >= 3 ? 'medium' : 'high',
+        applied_discount_pct: discount, effective_selling_price: decimal(Math.round(toPaise(item.selling_price) * (1 - discount / 100))) };
     });
     return { recommended_items, unresolved_shortages, projections, total_proposed_spend: decimal(proposed), total_spend: decimal(spend), remaining_total_cash: decimal(Math.max(0, budget - data.allocated - spend)), remaining_spendable_budget: decimal(remaining) };
   }
 
   return {
-    shops: async () => [shop],
+    shops: async () => [read(data.shop)],
+    updateShop: async (_id, body) => mutate(null, () => Object.assign(data.shop, body)),
+    members: async () => read(data.members),
+    saveMember: async (_id, body) => mutate(null, () => {
+      const current = data.members.find((item) => item.user_id === body.user_id);
+      if (current) return Object.assign(current, body);
+      const member = { id: uniqueId(), ...body };
+      data.members.push(member);
+      return member;
+    }),
+    budget: async () => read(data.budget),
+    saveBudget: async (_id, body) => mutate(null, () => {
+      data.allocated = 0;
+      data.budget = { ...body };
+      return data.budget;
+    }),
+    suppliers: async () => read(data.suppliers),
+    supplierPrices: async () => read(data.prices),
+    createSupplier: async (_id, body) => mutate(null, () => {
+      const supplier = { id: uniqueId(), ...body };
+      data.suppliers.push(supplier);
+      return supplier;
+    }),
+    saveSupplierPrice: async (_id, body) => mutate(null, () => {
+      const price = data.prices.find((item) => item.product_id === body.product_id && item.supplier_id === body.supplier_id);
+      if (price) return Object.assign(price, body);
+      const quote = { id: uniqueId(), ...body };
+      data.prices.push(quote);
+      return quote;
+    }),
+    stockMovements: async () => read(data.movements.toReversed()),
+    askCopilot: async (_id, body) => {
+      const language = body.language === 'ta' || (body.language === 'auto' && /[\u0B80-\u0BFF]/.test(body.question)) ? 'ta' : 'en';
+      const low = inventory().filter((item) => item.needs_reorder);
+      const names = low.map((item) => item.name).join(', ');
+      const funds = finance().spendable_procurement_budget;
+      return {
+        language, provider: 'demo', read_only: true,
+        answer: language === 'ta' ? `மாதிரிக் கடையில் ${low.length} பொருட்களுக்கு மறுகொள்முதல் தேவை. கொள்முதல் வரவு செலவுத் தொகை ₹${funds}.`
+          : `In this fictional shop, ${names || 'no products'} ${low.length === 1 ? 'is' : 'are'} at or below the reorder point. The spendable procurement budget is ₹${funds}.`,
+        facts_used: low.map((item) => ({ entity_id: item.product_id, fact: item.name + ': ' + item.sellable_stock + ' units available' })),
+        uncertainty_notes: [language === 'ta' ? 'இது மாதிரித் தரவு.' : 'Demo replies summarize the fictional shop’s stock and budget.'],
+      };
+    },
     health: async () => ({ status: 'ok' }),
     inventory: async () => ({ as_of_date: dateKey(), products: read(inventory()) }),
     products: async () => inventory().map((product) => ({ ...product, id: product.product_id, current_stock: product.sellable_stock })),
@@ -130,10 +212,24 @@ export function createDemoApi() {
       });
       const revenue = lines.reduce((sum, item) => sum + item.revenue, 0);
       const cogs = lines.reduce((sum, item) => sum + item.cost, 0);
-      for (const item of lines) byId(item.product_id).sellable_stock -= item.quantity;
       const transaction = { id: uniqueId(), sale_number: 'SP-' + (1001 + data.sales.length), created_at: new Date().toISOString(), total_revenue: decimal(revenue), total_cogs: decimal(cogs), gross_profit: decimal(revenue - cogs), status: 'completed', payment_method: body.payment_method, items: lines };
+      for (const item of lines) {
+        byId(item.product_id).sellable_stock -= item.quantity;
+        data.movements.push({ id: uniqueId(), product_id: item.product_id, movement_type: 'sale_out', quantity_delta: -item.quantity, created_at: transaction.created_at, notes: transaction.sale_number });
+      }
       data.sales.push(transaction);
       return transaction;
+    }),
+    reverseSale: async (_id, saleId, body) => mutate(null, () => {
+      const sale = data.sales.find(({ id }) => id === saleId);
+      if (!sale || sale.status !== 'completed') throw new Error('This sale cannot be reversed.');
+      sale.status = 'reversed';
+      sale.reversed_at = new Date().toISOString();
+      for (const item of sale.items) {
+        byId(item.product_id).sellable_stock += item.quantity;
+        data.movements.push({ id: uniqueId(), product_id: item.product_id, movement_type: 'sale_reversal', quantity_delta: item.quantity, created_at: sale.reversed_at, notes: body.reason || sale.sale_number });
+      }
+      return sale;
     }),
     recordExpense: async (_id, body, key) => mutate(key, () => {
       if (!(toPaise(body.amount) > 0)) throw new Error('Enter a positive expense amount.');
@@ -145,13 +241,21 @@ export function createDemoApi() {
       const item = byId(body.product_id);
       item.sellable_stock += body.received_quantity;
       item.cost = Number(body.unit_cost);
-      item.batches.push({ ...body, id: uniqueId(), remaining_quantity: body.received_quantity });
+      const batch = { ...body, id: uniqueId(), remaining_quantity: body.received_quantity };
+      item.batches.push(batch);
+      data.movements.push({ id: uniqueId(), product_id: item.product_id, movement_type: 'purchase_in', quantity_delta: body.received_quantity, created_at: new Date().toISOString() });
       return item;
     }),
     adjustStock: async (_id, body, key) => mutate(key, () => {
       const item = byId(body.product_id);
       if (item.sellable_stock + body.quantity_delta < 0 || !body.quantity_delta) throw new Error('This adjustment would leave an invalid stock count.');
+      if (body.batch_id) {
+        const batch = item.batches.find(({ id }) => id === body.batch_id);
+        if (!batch || batch.remaining_quantity + body.quantity_delta < 0) throw new Error('This adjustment exceeds the available batch stock.');
+        batch.remaining_quantity += body.quantity_delta;
+      }
       item.sellable_stock += body.quantity_delta;
+      data.movements.push({ id: uniqueId(), product_id: item.product_id, ...body, created_at: new Date().toISOString() });
       return item;
     }),
     createProduct: async (_id, body) => mutate(null, () => {
@@ -169,8 +273,8 @@ export function createDemoApi() {
       const budget = toPaise(body.total_budget);
       const reserve = toPaise(body.minimum_cash_reserve);
       if (!(budget >= reserve && reserve >= 0)) throw new Error('Cash reserve must be between zero and the budget.');
-      const baseline_plan = optimize(500000, 50000);
-      const simulated_plan = optimize(budget, reserve, body.horizon_days, Number(body.demand_multiplier ?? '1.00'));
+      const baseline_plan = optimize(toPaise(data.budget.total_budget), toPaise(data.budget.minimum_cash_reserve));
+      const simulated_plan = optimize(budget, reserve, body.horizon_days, Number(body.demand_multiplier ?? '1.00'), body);
       const item = {
         id: uniqueId(), name: body.name, created_at: new Date().toISOString(), baseline_plan, simulated_plan,
         spending_comparison: { baseline_spend: baseline_plan.total_spend, simulated_spend: simulated_plan.total_spend, spend_delta: decimal(toPaise(simulated_plan.total_spend) - toPaise(baseline_plan.total_spend)), simulated_remaining_total_cash: simulated_plan.remaining_total_cash },
@@ -183,18 +287,18 @@ export function createDemoApi() {
     analysis: async (_id, run) => read(data.analyses.find(({ id }) => id === run)),
     actionPlan: async (_id, plan) => read(data.analyses.find(({ action_plan }) => action_plan.id === plan)?.action_plan),
     runAnalysis: async () => mutate(null, () => {
-      const plan = optimize(500000, 50000);
+      const plan = optimize(toPaise(data.budget.total_budget), toPaise(data.budget.minimum_cash_reserve));
       const now = new Date().toISOString();
       const biscuit = byId('biscuit-01');
       const biscuitPrice = toPaise(biscuit.selling_price);
       const promo = biscuit.sellable_stock > biscuit.target_stock && biscuitPrice * 0.9 - biscuit.cost * 100 >= biscuitPrice * 0.9 * 0.15
-        ? [{ id: uniqueId(), action_type: 'promotional_discount', title: '10% off oat biscuits', rationale: 'Stock is above target and a 10% discount preserves at least a 15% gross margin.', estimated_effect: { discounted_selling_price: decimal(Math.round(biscuitPrice * 0.9)) }, uncertainty_notes: [], missing_data: [] }] : [];
+        ? [{ id: uniqueId(), product_id: biscuit.product_id, action_type: 'promotional_discount', title: '10% off oat biscuits', rationale: 'Stock is above target and a 10% discount preserves at least a 15% gross margin.', estimated_effect: { discount_pct: 10, discounted_selling_price: decimal(Math.round(biscuitPrice * 0.9)) }, supporting_facts: [{ fact: biscuit.sellable_stock + ' packs available against a target of ' + biscuit.target_stock }], uncertainty_notes: ['Demand lift is an estimate.'], missing_data: [] }] : [];
       const result = {
         id: uniqueId(), status: 'completed', created_at: now, recommendations: promo,
         findings: [
           ['inventory', 'Inventory checks flagged ' + inventory().filter(({ needs_reorder }) => needs_reorder).length + ' products below their reorder points.'],
           ['demand', 'Recent fictional sales were used to prioritize stock needs.'],
-          ['finance', 'The ₹500 reserve is included in the procurement constraint.'],
+          ['finance', 'The ₹' + data.budget.minimum_cash_reserve + ' reserve is included in the procurement constraint.'],
           ['marketing', promo.length ? 'One promotion passed the margin check.' : 'No promotion passed the stock and margin checks.'],
           ['central_manager', 'The purchase plan was ranked within the shop’s remaining budget.'],
         ].map(([agent_name, summary]) => ({ id: uniqueId(), agent_name, summary, status: 'ok', structured_payload: {}, missing_data: [] })),
@@ -203,11 +307,15 @@ export function createDemoApi() {
       data.analyses.unshift(result);
       return result;
     }),
-    reviewPlan: async (_id, id, decision, _body, key) => mutate(key, () => {
+    reviewPlan: async (_id, id, decision, body, key) => mutate(key, () => {
       const plan = data.analyses.find(({ action_plan }) => action_plan.id === id)?.action_plan;
-      if (!plan || plan.status !== 'pending') throw new Error('This plan has already been reviewed.');
-      plan.status = decision === 'approve' ? 'approved' : 'rejected';
-      for (const item of plan.items) item.status = plan.status;
+      if (!plan || !['pending', 'partially_approved'].includes(plan.status)) throw new Error('This plan has already been reviewed.');
+      for (const item of plan.items) {
+        if (item.status === 'pending' && (decision === 'reject' || !body?.item_ids || body.item_ids.includes(item.id))) {
+          item.status = decision === 'approve' ? 'approved' : 'rejected';
+        }
+      }
+      plan.status = decision === 'reject' ? 'rejected' : plan.items.some((item) => item.status === 'pending') ? 'partially_approved' : 'approved';
       return plan;
     }),
   };
