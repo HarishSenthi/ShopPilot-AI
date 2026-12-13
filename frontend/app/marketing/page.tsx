@@ -3,6 +3,7 @@
 import { FlaskConical, Megaphone, Sparkles } from "lucide-react";
 
 import { AppShell } from "@/components/layout/app-shell";
+import { MarketingPlanner } from "@/components/marketing/marketing-planner";
 import { useShop } from "@/components/providers/shop-provider";
 import {
   Badge,
@@ -26,7 +27,7 @@ export default function MarketingPage() {
   return (
     <AppShell
       title="Marketing Studio"
-      subtitle="Targeted clearance & bundle offers for near-expiry or overstocked items only"
+      subtitle="Track campaign results, compare promotions, and forecast demand"
       actions={
         <>
           <ButtonLink href="/decision-lab" variant="secondary" size="sm">
@@ -46,15 +47,16 @@ export default function MarketingPage() {
       }
     >
       <div className="space-y-6">
+        {activeShop && <MarketingPlanner key={activeShop.id} shopId={activeShop.id} />}
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
               <Megaphone className="h-4 w-4 text-[#B58B64]" />
               <h2 className="font-editorial text-xl text-[#19251F] dark:text-[#F4F1E9]">
-                Marketing Agent Recommendations
+                Clearance proposals from shop analysis
               </h2>
             </div>
-            <Badge variant="copper">{promoRecs.length} active proposal(s)</Badge>
+            <Badge variant="copper">{promoRecs.length} clearance proposals</Badge>
           </CardHeader>
           <CardContent className="space-y-4">
             {!marketingFinding ? (

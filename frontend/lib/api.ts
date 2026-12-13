@@ -49,7 +49,7 @@ function getAuthHeaders(): Record<string, string> {
   return { "X-Dev-User-Id": devUserId };
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   options: RequestInit & { idempotencyKey?: string } = {},
 ): Promise<T> {

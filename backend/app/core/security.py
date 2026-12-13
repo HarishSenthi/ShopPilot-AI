@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, Header, HTTPException, Path, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError, PyJWKClient
 from pydantic import BaseModel
@@ -140,7 +140,7 @@ def require_shop_member(
     """Build a FastAPI dependency enforcing active shop membership and role."""
 
     def _dependency(
-        shop_id: Annotated[uuid.UUID, Path(...)],
+        shop_id: uuid.UUID,
         current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
         db: Annotated[Session, Depends(get_db)],
     ) -> ShopContext:

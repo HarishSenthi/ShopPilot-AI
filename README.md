@@ -119,3 +119,7 @@ The backend container automatically runs `alembic upgrade head` on startup and b
 - [ ] Optionally set `ADAPTION_API_KEY` and `ADAPTION_MODEL` for Adaption AI narration & Copilot responses.
 - [ ] Verify `/health` returns `200 OK` with `"database": "configured"`.
 - [ ] Never expose backend secrets or `ADAPTION_API_KEY` in frontend environment variables.
+
+## Marketing Agent
+
+See [the Marketing Agent guide](docs/marketing_agent.md) for the local demo, versioned API, dataset audit, and optional model training.

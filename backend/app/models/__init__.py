@@ -13,6 +13,7 @@ from app.models.ai import (
 from app.models.catalog import Product, Supplier, SupplierPrice
 from app.models.finance import Budget, Expense
 from app.models.inventory import InventoryBatch, StockMovement
+from app.models.marketing import MarketingObservation
 from app.models.sales import Sale, SaleItem
 from app.models.shop import Shop, ShopMember
 
@@ -26,6 +27,7 @@ __all__ = [
     "Budget",
     "Expense",
     "InventoryBatch",
+    "MarketingObservation",
     "Product",
     "Recommendation",
     "Sale",
