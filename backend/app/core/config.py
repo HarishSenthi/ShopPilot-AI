@@ -38,6 +38,32 @@ class Settings(BaseSettings):
 
     # Adaption AI (Phase 8+)
     adaption_api_key: str | None = Field(default=None, repr=False)
+    local_qwen_reviews: bool = False
+    customer_model: str = ""
+    finance_model: str = ""
+    specialist_chat_url: str = Field(default="", repr=False)
+    specialist_api_key: str | None = Field(default=None, repr=False)
+
+    @field_validator("specialist_chat_url")
+    @classmethod
+    def validate_specialist_url(cls, value: str) -> str:
+        from urllib.parse import urlsplit
+
+        url = urlsplit(value.strip())
+        if value.strip() and (
+            not url.hostname
+            or url.username
+            or url.password
+            or url.query
+            or url.fragment
+            or not (
+                url.scheme == "https"
+                or (url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1", "::1"})
+            )
+        ):
+            raise ValueError("Use HTTPS or loopback HTTP without credentials or query strings")
+        return value.strip()
+
     adaption_model: str = Field(default="qwen3.5-397b")
     adaption_timeout_seconds: int = Field(default=20, ge=1, le=120)
 

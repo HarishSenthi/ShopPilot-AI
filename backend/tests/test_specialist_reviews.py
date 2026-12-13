@@ -1,0 +1,160 @@
+import json
+from datetime import date
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from adaption import Adaption
+from pydantic import ValidationError
+
+from app.core.config import Settings
+from app.services.adaption_service import AdaptionService
+
+
+def service(calls, fail="", **kwargs):
+    def respond(request):
+        body = json.loads(request.content)
+        calls[body["model"]] = body
+        if body["model"] == fail:
+            raise httpx.ReadTimeout("private diagnostic")
+        content = {"type": "output_text", "text": body["model"] + " result"}
+        return httpx.Response(
+            200,
+            json={
+                "object": "response",
+                "status": "completed",
+                "output": [{"type": "message", "role": "assistant", "content": [content]}],
+            },
+        )
+
+    client = Adaption(
+        api_key="test-only",
+        max_retries=0,
+        http_client=httpx.Client(transport=httpx.MockTransport(respond)),
+    )
+    settings = Settings(
+        _env_file=None,
+        adaption_model="final",
+        finance_model="finance",
+        customer_model="customer",
+        specialist_chat_url=kwargs.pop("url", ""),
+        **kwargs,
+    )
+    return AdaptionService(settings, client=client)
+
+
+def ask(provider):
+    return provider.generate_copilot_answer(
+        question="Offer a discount?",
+        language="ta",
+        verified_context={"budget": 500},
+    )
+
+
+def test_copilot():
+    calls = {}
+    assert ask(service(calls)) == "final result"
+    assert calls["finance"]["input"] == calls["customer"]["input"]
+    payload = json.loads(calls["final"]["input"])
+    assert payload["context"] == json.loads(calls["finance"]["input"])
+    assert payload["advisory_opinions"] == {
+        "customer": "customer result",
+        "finance": "finance result",
+    }
+    assert "Tamil" in calls["final"]["instructions"]
+
+
+def test_partial_failure(caplog):
+    calls = {}
+    assert ask(service(calls, fail="finance")) == "final result"
+    assert json.loads(calls["final"]["input"])["advisory_opinions"] == {
+        "customer": "customer result",
+    }
+    assert "private diagnostic" not in caplog.text
+
+
+def test_final_failure():
+    assert ask(service({}, fail="final")) is None
+
+
+def test_plan():
+    calls = {}
+    snapshot = SimpleNamespace(
+        shop_name="Shop",
+        currency="INR",
+        as_of_date=date.today(),
+        finance=SimpleNamespace(spendable_procurement_budget=500, minimum_cash_reserve=50),
+    )
+    plan = SimpleNamespace(model_dump=lambda mode: {"total_spend": 200})
+    findings = [SimpleNamespace(agent_name="marketing", status="ok", summary="slow sales")]
+    assert (
+        service(calls).narrate_action_plan(
+            snapshot=snapshot,
+            optimization=plan,
+            findings=findings,
+        )
+        == "final result"
+    )
+    data = json.loads(calls["final"]["input"])
+    assert data["context"]["agent_summaries"][0]["summary"] == "slow sales"
+    assert len(data["advisory_opinions"]) == 2
+
+
+def test_separate_credentials(monkeypatch):
+    calls = {}
+    headers = []
+
+    def post(url, **kwargs):
+        headers.append(kwargs["headers"])
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": "review"}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    assert (
+        ask(
+            service(
+                calls, url="https://example.org/v1/chat/completions", specialist_api_key="separate"
+            )
+        )
+        == "final result"
+    )
+    assert headers == [{"Authorization": "Bearer separate"}] * 2
+    assert list(calls) == ["final"]
+
+
+def test_offline():
+    settings = Settings(_env_file=None, adaption_api_key=None)
+    assert ask(AdaptionService(settings)) is None
+
+
+def test_insecure_remote_url():
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, specialist_chat_url="http://example.org/chat")
+
+
+def test_local_review_routing(monkeypatch):
+    calls = {}
+    roles = []
+
+    def post(url, **kwargs):
+        assert url == "http://specialists:8080/v1/chat/completions"
+        assert not kwargs["headers"]
+        role = kwargs["json"]["model"]
+        roles.append(role)
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": role}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    provider = service(calls, local_qwen_reviews=True, specialist_api_key="private")
+    assert ask(provider) == "final result"
+    assert sorted(roles) == ["customer", "finance"]
+    assert json.loads(calls["final"]["input"])["advisory_opinions"] == {
+        "customer": "customer",
+        "finance": "finance",
+    }
