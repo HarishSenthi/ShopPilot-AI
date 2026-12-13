@@ -2,6 +2,20 @@ import type { NextConfig } from "next";
 
 const backendOrigin =
   process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8000";
+const vercelDemo = process.env.VERCEL === "1" && process.env.SHOPPILOT_LIVE_WORKSPACE !== "true";
+const demoRoutes = {
+  dashboard: "/",
+  inventory: "/inventory",
+  finance: "/finance",
+  "decision-lab": "/decision-lab",
+  agents: "/decision-lab",
+  "decision-war-room": "/decision-lab",
+  procurement: "/decision-lab",
+  demand: "/",
+  marketing: "/",
+  copilot: "/",
+  reports: "/",
+} as const;
 
 const nextConfig: NextConfig = {
   // Three CPU reviews can take up to 300s before the final hosted call.
@@ -9,6 +23,14 @@ const nextConfig: NextConfig = {
     ? { experimental: { proxyTimeout: 420_000 } }
     : {}),
   poweredByHeader: false,
+  async redirects() {
+    if (!vercelDemo) return [];
+    return Object.entries(demoRoutes).map(([page, route]) => ({
+      source: `/${page}`,
+      destination: `/demo/index.html#${route}`,
+      permanent: false,
+    }));
+  },
   async headers() {
     return [{
       source: "/:path*",

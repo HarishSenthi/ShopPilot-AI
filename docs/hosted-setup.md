@@ -2,6 +2,8 @@
 
 The Next.js frontend calls the FastAPI backend. FastAPI verifies Supabase access tokens and uses PostgreSQL for shop data. Browser requests do not need direct access to the shop database.
 
+On Vercel, public workspace links open the fictional demo by default. The demo runs in the browser and stores changes in the current browser session. To enable the hosted workspace once the backend and database are ready, set `SHOPPILOT_LIVE_WORKSPACE=true` on the frontend and redeploy.
+
 ## Supabase
 
 Create or select a Supabase project. Enable email authentication and keep email confirmation enabled. Set the Site URL to the frontend domain and allow its `/settings` URL for email confirmation redirects. Disable the Supabase Data API if this project is dedicated to ShopPilot, or keep ShopPilot's tables out of its exposed schemas.

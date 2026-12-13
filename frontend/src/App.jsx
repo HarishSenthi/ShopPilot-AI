@@ -6,7 +6,7 @@ import { AsyncState, Button, Empty, Field, Notice, Status } from './components/u
 import { Dashboard } from './views/Dashboard.jsx';
 import { Inventory, Sales, Finance } from './views/Operations.jsx';
 import { DecisionLab } from './views/DecisionLab.jsx';
-import mark from '/mark.svg';
+import mark from '../public/mark.svg?url';
 
 const navigation = [
   ['/', 'Overview', LayoutGrid],

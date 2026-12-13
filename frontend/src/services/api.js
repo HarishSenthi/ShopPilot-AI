@@ -1,6 +1,6 @@
 import { uniqueId } from '../lib/format.js';
 
-const settings = import.meta.env;
+const settings = import.meta.env.MODE === 'shoppilot-demo' ? {} : import.meta.env;
 export const apiBase = (settings.VITE_API_BASE_URL ?? '').trim().replace(/\/$/, '');
 export const devUser = settings.DEV ? settings.VITE_DEV_USER_ID?.trim() : undefined;
 export const supabaseConfig = settings.VITE_SUPABASE_URL && settings.VITE_SUPABASE_ANON_KEY

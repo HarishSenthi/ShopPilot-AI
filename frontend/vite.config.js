@@ -3,9 +3,14 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
+  const standaloneDemo = mode === 'shoppilot-demo';
   const { VITE_DEV_PROXY_TARGET } = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    base: './',
+    base: standaloneDemo ? '/demo/' : './',
+    ...(standaloneDemo ? {
+      publicDir: false,
+      build: { outDir: 'public/demo', emptyOutDir: true },
+    } : {}),
     plugins: [react(), tailwindcss()],
     server: {
       port: 3000,
