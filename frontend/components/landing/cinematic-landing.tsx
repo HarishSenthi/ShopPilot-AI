@@ -121,7 +121,6 @@ export function CinematicLanding() {
             <a href="#scene-1">Inventory</a><a href="#scene-3">Demand</a><a href="#scene-5">Finance</a><a href="#scene-8">Marketing</a>
           </nav>
           <div className="storefront-header-actions">
-            <Link href="/settings" prefetch={false} className="storefront-signin">Sign in</Link>
             <StoreLink href="/dashboard">Open workspace</StoreLink>
           </div>
         </div>
