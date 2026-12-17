@@ -8,9 +8,6 @@ const nextConfig: NextConfig = {
     ? { experimental: { proxyTimeout: 420_000 } }
     : {}),
   poweredByHeader: false,
-  async redirects() {
-    return [{ source: "/", destination: "/dashboard", permanent: false }];
-  },
   async headers() {
     return [{
       source: "/:path*",

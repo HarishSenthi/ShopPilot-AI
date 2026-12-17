@@ -5,17 +5,18 @@ from hashlib import sha256
 from secrets import token_urlsafe
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.demo_session import COOKIE, LIFETIME, find_demo_session, require_demo_request
+from app.core.demo_session import COOKIE, LIFETIME, list_demo_shops, require_demo_request
 from app.core.security import (
     AuthenticatedUser,
     ShopContext,
     get_current_user,
+    get_workspace_user,
     require_shop_member,
 )
 from app.models.shop import ShopMember
@@ -50,6 +51,13 @@ def list_my_shops(
     return ShopService.list_user_shops(db, user_id=current_user.user_id)
 
 
+def set_demo_cookie(response: Response, token: str, settings: Settings) -> None:
+    response.set_cookie(
+        COOKIE, token, max_age=int(LIFETIME.total_seconds()), httponly=True,
+        secure=settings.environment.lower() == "production", samesite="strict",
+    )
+
+
 @router.post("/demo-session", response_model=list[ShopResponse])
 def open_demo_session(
     request: Request,
@@ -59,9 +67,10 @@ def open_demo_session(
 ) -> list[ShopResponse]:
     """Open or reuse one isolated, fictional shop without account signup."""
     require_demo_request(request)
-    session = find_demo_session(request, db)
-    if session:
-        return [ShopService.get_shop_response(*session)]
+    shops = list_demo_shops(request, db)
+    if shops:
+        set_demo_cookie(response, request.cookies[COOKIE], settings)
+        return [ShopService.get_shop_response(shop, member) for shop, member in shops]
 
     request.app.state.demo_provision_limit.check(request.client.host if request.client else "")
     request.app.state.demo_limit.check("provision")
@@ -86,11 +95,24 @@ def open_demo_session(
             result = ShopService.get_shop_response(shop, member)
             seed_db.commit()
 
-    response.set_cookie(
-        COOKIE, token, max_age=int(LIFETIME.total_seconds()), httponly=True,
-        secure=settings.environment.lower() == "production", samesite="strict",
-    )
+    set_demo_cookie(response, token, settings)
     return [result]
+
+
+@router.post("/demo-session/shops", response_model=ShopResponse, status_code=201)
+def create_demo_shop(
+    payload: ShopCreate,
+    user: Annotated[AuthenticatedUser, Depends(get_workspace_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ShopResponse:
+    if user.demo_session_hash is None:
+        raise HTTPException(status_code=403, detail="An anonymous workspace is required.")
+    if not payload.name.strip():
+        raise HTTPException(status_code=422, detail="Enter a shop name.")
+    return ShopService.create_shop(
+        db, owner_user_id=user.user_id, payload=payload,
+        demo_session_hash=user.demo_session_hash,
+    )
 
 
 @router.get("/{shop_id}", response_model=ShopResponse)

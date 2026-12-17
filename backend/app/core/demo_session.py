@@ -1,6 +1,6 @@
 """Opaque browser sessions for fictional workspaces."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from hashlib import sha256
 
 from fastapi import HTTPException, Request
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.models.shop import Shop, ShopMember
 
 COOKIE = "shoppilot_demo"
-LIFETIME = timedelta(hours=24)
+LIFETIME = timedelta(days=365)
 
 
 def require_demo_request(request: Request) -> None:
@@ -23,20 +23,27 @@ def require_demo_request(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Demo requests must use the workspace origin.")
 
 
-def find_demo_session(request: Request, db: Session) -> tuple[Shop, ShopMember] | None:
+def list_demo_shops(request: Request, db: Session) -> list[tuple[Shop, ShopMember]]:
     token = request.cookies.get(COOKIE, "")
     if len(token) != 43 or not token.isascii():
-        return None
+        return []
     stmt = (
         select(Shop, ShopMember)
         .join(ShopMember, ShopMember.shop_id == Shop.id)
         .where(
             Shop.demo_session_hash == sha256(token.encode()).hexdigest(),
-            Shop.created_at >= datetime.now(UTC) - LIFETIME,
             Shop.is_active.is_(True),
             ShopMember.is_active.is_(True),
             ShopMember.role == "owner",
         )
     )
-    row = db.execute(stmt).one_or_none()
-    return (row[0], row[1]) if row else None
+    rows = db.execute(stmt.order_by(Shop.created_at, Shop.id)).all()
+    if not rows:
+        return []
+    owner_id = rows[0][1].user_id
+    return [(shop, member) for shop, member in rows if member.user_id == owner_id]
+
+
+def find_demo_session(request: Request, db: Session) -> tuple[Shop, ShopMember] | None:
+    shops = list_demo_shops(request, db)
+    return shops[0] if shops else None

@@ -31,7 +31,7 @@ class AuthenticatedUser(BaseModel):
 
     user_id: uuid.UUID
     email: str | None = None
-    demo_shop_id: uuid.UUID | None = None
+    demo_session_hash: str | None = None
     role: str | None = None
 
 
@@ -177,7 +177,7 @@ def get_workspace_user(
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         request.app.state.demo_limit.check(("write", request.client.host if request.client else ""))
         request.app.state.demo_session_limit.check(member.user_id)
-    return AuthenticatedUser(user_id=member.user_id, demo_shop_id=shop.id)
+    return AuthenticatedUser(user_id=member.user_id, demo_session_hash=shop.demo_session_hash)
 
 
 def require_shop_member(
@@ -192,15 +192,15 @@ def require_shop_member(
         current_user: Annotated[AuthenticatedUser, Depends(get_workspace_user)],
         db: Annotated[Session, Depends(get_db)],
     ) -> ShopContext:
-        demo_id = current_user.demo_shop_id
-        if demo_id is not None and (not allow_demo or shop_id != demo_id):
+        demo_hash = current_user.demo_session_hash
+        if demo_hash is not None and not allow_demo:
             raise HTTPException(status_code=403, detail="Access denied for this shop.")
         stmt = (
             select(Shop, ShopMember)
             .join(ShopMember, ShopMember.shop_id == Shop.id)
             .where(
                 Shop.id == shop_id,
-                (Shop.demo_session_hash.is_not(None) if demo_id else Shop.demo_session_hash.is_(None)),
+                Shop.demo_session_hash == demo_hash,
                 Shop.is_active.is_(True),
                 ShopMember.user_id == current_user.user_id,
                 ShopMember.is_active.is_(True),

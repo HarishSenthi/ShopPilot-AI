@@ -41,11 +41,11 @@
 .storefront-progress > div { height: 100%; background: #7d9a82; transform: scaleX(0); transform-origin: left; }
 .storefront-main {
   display: grid;
-  grid-template-columns: minmax(270px, .82fr) minmax(0, 1.58fr);
+  grid-template-columns: minmax(270px, 35fr) minmax(0, 65fr);
   grid-template-areas: "story stage";
   min-width: 0;
   margin-inline: auto;
-  max-width: 1720px;
+  max-width: 1880px;
   padding-inline: var(--gutter);
   gap: clamp(20px, 3.8vw, 62px);
 }
@@ -171,10 +171,10 @@
 .storefront-team span { margin-inline-start: auto; text-align: end; }
 
 @media (max-width: 1050px) {
-  .storefront-main { grid-template-columns: minmax(255px,.94fr) minmax(0,1.22fr); }
+  .storefront-main { grid-template-columns: minmax(0,.94fr) minmax(0,1.22fr); }
   .storefront-nav { gap: 14px; }
 }
-@media (max-width: 900px) {
+@media (max-width: 640px) {
   .storefront { --gutter: clamp(16px, 3vw, 30px); --stage-height: clamp(194px, 40svh, 420px); }
   .storefront-main { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "story"; gap: 0; }
   .storefront-stage { top: var(--header); height: var(--stage-height); padding-top: 8px; background: var(--cream); }
@@ -195,10 +195,10 @@
   .storefront-header-inner .storefront-action { padding-inline: 8px; }
   .storefront-header-inner .storefront-action svg { display: none; }
 }
-@media (max-height: 490px) and (901px <= width <= 950px) {
+@media (max-height: 490px) and (641px <= width <= 950px) {
   .storefront-stage { height: max(160px, calc(100svh - var(--header) - 25px)); }
 }
-@media (max-height: 490px) and (max-width: 900px) {
+@media (max-height: 490px) and (max-width: 640px) {
   .storefront { --stage-height: clamp(124px, 37svh, 180px); }
 }
 @media (prefers-reduced-motion: reduce) {

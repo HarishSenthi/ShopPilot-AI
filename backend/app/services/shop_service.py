@@ -36,6 +36,7 @@ class ShopService:
         *,
         owner_user_id: uuid.UUID,
         payload: ShopCreate,
+        demo_session_hash: str | None = None,
     ) -> ShopResponse:
         """Create a new shop and assign the creator as owner."""
         shop, member = ShopRepository.create_with_owner(
@@ -47,6 +48,7 @@ class ShopService:
             locale=payload.locale,
             address=payload.address,
             phone=payload.phone,
+            demo_session_hash=demo_session_hash,
         )
         return cls._to_response(shop, member.role)
 

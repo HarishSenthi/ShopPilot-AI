@@ -138,6 +138,6 @@ Production requires real Supabase JWT settings and rejects development authentic
 
 ### Public workspace deployment
 
-The original Next.js dashboard opens directly and provisions a fictional shop for each browser. The same-origin API proxy forwards the HTTP-only demo cookie to FastAPI. Demo sessions expire after 24 hours. Shop registration, membership management and private shop APIs continue to require verified credentials.
+The original Next.js dashboard opens directly and provisions a fictional shop for each browser. The same-origin API proxy forwards the HTTP-only demo cookie to FastAPI. Fictional shops are saved in the database. Returning browsers renew their anonymous cookie for 365 days. Clearing or losing the cookie removes access to those shops. Shop registration, membership management and private shop APIs continue to require verified credentials.
 
 Keep BACKEND_INTERNAL_URL on the frontend and DATABASE_URL, Adaption configuration and private API verification settings on the backend. Frontend Supabase environment variables are no longer needed. Apply the Alembic migration on the backend before switching frontend traffic to the new release. Use a shared ingress rate limit in production to bound provisioning and AI usage across Vercel instances.

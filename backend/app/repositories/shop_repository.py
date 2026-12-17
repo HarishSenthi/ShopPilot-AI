@@ -22,6 +22,7 @@ class ShopRepository:
         locale: str,
         address: str | None,
         phone: str | None,
+        demo_session_hash: str | None = None,
     ) -> tuple[Shop, ShopMember]:
         """Create a shop and its initial owner membership atomically."""
         shop = Shop(
@@ -31,6 +32,7 @@ class ShopRepository:
             locale=locale,
             address=address,
             phone=phone,
+            demo_session_hash=demo_session_hash,
         )
         db.add(shop)
         db.flush()

@@ -140,11 +140,16 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }, [refreshWorkspace]);
 
   const setActiveShopId = useCallback((shopId: string) => {
+    if (shopId === activeShopId) return;
+    refreshId.current++;
+    setDashboard(null);
+    setAnalyses([]);
+    setActionPlans([]);
     setActiveShopIdState(shopId);
     if (typeof window !== "undefined") {
       window.localStorage.setItem("shoppilot_active_shop_id", shopId);
     }
-  }, []);
+  }, [activeShopId]);
 
   const triggerAnalysis = useCallback(async (): Promise<AgentRun | null> => {
     if (!activeShopId) return null;

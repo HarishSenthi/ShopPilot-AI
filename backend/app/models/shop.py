@@ -27,7 +27,7 @@ class Shop(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
-    demo_session_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    demo_session_hash: Mapped[str | None] = mapped_column(String(64), index=True)
 
     members: Mapped[list["ShopMember"]] = relationship(
         back_populates="shop",

@@ -72,6 +72,11 @@ export async function request<T>(
 export const shopPilotApi = {
   getHealth: () => request<HealthResponse>("/api/v1/health"),
 
+  createDemoShop: (name: string, shop_type: Shop["shop_type"]) =>
+    request<Shop>("/api/v1/shops/demo-session/shops", {
+      method: "POST",
+      body: JSON.stringify({ name, shop_type }),
+    }),
   openDemoSession: () => request<Shop[]>("/api/v1/shops/demo-session", { method: "POST" }),
   updateShop: (shopId: string, payload: Partial<Shop>) =>
     request<Shop>(`/api/v1/shops/${shopId}`, {

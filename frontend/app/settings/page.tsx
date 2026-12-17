@@ -1,21 +1,45 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Server, Store } from "lucide-react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { useShop } from "@/components/providers/shop-provider";
 import {
   Badge,
+  Button,
   Card,
   CardContent,
   CardHeader,
 } from "@/components/ui/primitives";
 import { shopPilotApi } from "@/lib/api";
-import type { HealthResponse } from "@/types/api";
+import type { HealthResponse, Shop } from "@/types/api";
 
 export default function SettingsPage() {
-  const { activeShop } = useShop();
+  const { activeShop, setActiveShopId } = useShop();
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState<Shop["shop_type"]>("kirana");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [createdName, setCreatedName] = useState("");
+
+  async function addShop(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeShop || pending || !name.trim()) return;
+    setPending(true);
+    setError("");
+    setCreatedName("");
+    try {
+      const shop = await shopPilotApi.createDemoShop(name.trim(), category);
+      setActiveShopId(shop.id);
+      setCreatedName(shop.name);
+      setName("");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Unable to create the shop.");
+    } finally {
+      setPending(false);
+    }
+  }
   const [health, setHealth] = useState<HealthResponse | null>(null);
   useEffect(() => {
     void shopPilotApi
@@ -27,7 +51,7 @@ export default function SettingsPage() {
   return (
     <AppShell
       title="Settings & Store Setup"
-      subtitle="Check service status and view your active shop."
+      subtitle="Add fictional shops and check service status."
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -41,7 +65,29 @@ export default function SettingsPage() {
             {activeShop && <Badge variant="emerald">{activeShop.name}</Badge>}
           </CardHeader>
           <CardContent>
-            <p className="text-xs">Shop registration is unavailable in this workspace.</p>
+            <form className="space-y-3 text-sm" onSubmit={addShop}>
+              <label className="block">
+                Shop name
+                <input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)}
+                  className="mt-1 block w-full rounded-md border border-current/20 bg-transparent px-3 py-2" />
+              </label>
+              <label className="block">
+                Category
+                <select value={category} onChange={(event) => setCategory(event.target.value as Shop["shop_type"])}
+                  className="mt-1 block w-full rounded-md border border-current/20 bg-transparent px-3 py-2">
+                  <option value="kirana">Kirana store</option>
+                  <option value="grocery">Grocery</option>
+                  <option value="stationery">Stationery</option>
+                  <option value="clothing">Clothing</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <Button type="submit" disabled={!activeShop || pending || !name.trim()}>
+                {pending ? "Adding shop…" : "Add shop"}
+              </Button>
+              {createdName && <p role="status">{createdName} was added. Open Overview to see its dashboard.</p>}
+              {error && <p role="alert">{error}</p>}
+            </form>
           </CardContent>
         </Card>
 
