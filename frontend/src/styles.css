@@ -258,3 +258,10 @@ dialog::backdrop { background: #0d2319a3; }
   .button:hover { transform: none; }
   .lab-canvas { display: none; }
 }
+
+@media (min-width: 901px) {
+  .sidebar .navigation {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
