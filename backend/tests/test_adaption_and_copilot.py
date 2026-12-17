@@ -61,6 +61,7 @@ def test_adaption_service_success_and_error_fallback(
         adaption_service=service_ok,
     )
     assert resp_ok.provider == "adaption"
+    assert "Summary only" in resp_ok.uncertainty_notes[0]
     assert resp_ok.read_only is True
     assert "4500.00" in resp_ok.answer
     assert len(fake_client.responses.calls) == 1
@@ -81,6 +82,7 @@ def test_adaption_service_success_and_error_fallback(
         adaption_service=service_fail,
     )
     assert resp_fallback.provider == "deterministic"
+    assert "Rule-based answer" in resp_fallback.uncertainty_notes[0]
     assert "4500.00" in resp_fallback.answer
     assert "500.00" in resp_fallback.answer
 

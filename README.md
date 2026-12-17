@@ -62,7 +62,7 @@ Copy `.env.example` to `.env` and configure values as needed (never commit `.env
 | `SUPABASE_JWT_AUDIENCE` | Expected JWT `aud` claim (default `authenticated`) |
 | `AUTH_DEV_BYPASS` | `false` by default; enables `X-Dev-User-Id` only in non-production environments |
 | `ADAPTION_API_KEY` | Optional Adaption AI API key (blank uses deterministic offline narration & Copilot fallback) |
-| `ADAPTION_MODEL` | Adaption model identifier (default `qwen3.5-397b`) |
+| `ADAPTION_MODEL` | Adaption model identifier (default `stack/shoppilot-qwen-summary`) |
 | `ADAPTION_TIMEOUT_SECONDS` | Adaption request timeout in seconds (default `20`) |
 | `AGENT_TIMEOUT_SECONDS` | Per-agent execution timeout in LangGraph (default `15`) |
 | `AGENT_MAX_RETRIES` | Bounded retries per LangGraph agent node (default `2`) |

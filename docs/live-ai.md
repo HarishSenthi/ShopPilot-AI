@@ -33,8 +33,7 @@ docker compose -f docker-compose.yml -f compose.specialists.yaml up --build -d
 ```
 
 The override defaults ADAPTION_MODEL to stack/shoppilot-qwen-summary unless
-set in the environment. The root .env.example sets a direct model ID, so replace
-that value with the stack ID above if using a copy. The stack uses qwen3.5-397b.
+set in the environment. Check older private .env files for overrides. The stack uses qwen3.5-397b.
 The private worker downloads the following completed Qwen/Qwen3.5-2B runs
 using the official Adaption SDK and caches their PEFT adapters in a Docker volume.
 
@@ -60,16 +59,25 @@ docker compose -p shoppilot-demo --env-file .env.demo -f compose.demo.yaml -f co
 
 Look for `Reviews included for summary: customer, finance, inventory` and confirm
 `provider: adaption` on the same Copilot answer.
-The Copilot provider label alone only confirms final inference. A failed review
-is omitted. Failed final generation falls back to the existing deterministic answer.
+Copilot lists included and unavailable reviews for each answer. Failed final generation falls back to the existing deterministic answer.
 The worker requires a tar archive containing adapter_config.json and
 adapter_model.safetensors for each run. A missing or incompatible checkpoint
 prevents trained mode startup. The ordinary launcher works without these weights.
 
-## Optional hosted customer and finance models
+## Hosted reviews and Vercel
 
-Without the override, use CUSTOMER_MODEL and FINANCE_MODEL for deployed Adaption
-model IDs. For an external shared chat server set SPECIALIST_CHAT_URL to its full
+Deploy the backend separately. Set NEXT_PUBLIC_API_BASE_URL in Vercel to the
+HTTPS backend origin without /api/v1, then rebuild. Include the Vercel origin in
+CORS_ORIGINS on the backend. Use production authentication and keep keys server-side.
+The local demo bypass must stay off in production.
+
+Without the override, set CUSTOMER_MODEL, FINANCE_MODEL, INVENTORY_MODEL and
+MARKETING_REVIEW_MODEL to deployed model IDs as needed. Training run UUIDs
+are for the local worker only. With the override, marketing is an optional
+additional Adaption call using MARKETING_REVIEW_MODEL. It is independent of
+Marketing Studio and does not require a fourth local adapter.
+
+For hosted reviews without the override, use Adaption by default. For an external shared chat server set SPECIALIST_CHAT_URL to its full
 HTTPS chat completions URL and SPECIALIST_API_KEY to its own credential.
 Only use trusted hosts authorized for shop data. Keep secrets out of Git and
 frontend settings. Blank model IDs skip the corresponding hosted review.

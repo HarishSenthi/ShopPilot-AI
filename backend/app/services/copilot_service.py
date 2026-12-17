@@ -235,16 +235,23 @@ class CopilotService:
             AdaptionService(settings) if settings.adaption_configured else None
         )
         llm_answer: str | None = None
+        review_notes: list[str] = []
         provider_name = "deterministic"
         if provider is not None and provider.is_available:
             llm_answer = provider.generate_copilot_answer(
                 question=payload.question,
                 language=language,
                 verified_context=verified_context,
+                review_notes=review_notes,
             )
             if llm_answer is not None:
                 provider_name = "adaption"
 
+        if not llm_answer:
+            review_notes = [
+                "Rule-based answer. AI summary unavailable."
+                if provider is not None else "Rule-based answer. AI is not configured."
+            ]
         answer = llm_answer or cls._build_deterministic_answer(
             question=payload.question,
             language=language,
@@ -258,7 +265,7 @@ class CopilotService:
             answer=answer,
             language=language,  # type: ignore[arg-type]
             facts_used=facts_used,
-            uncertainty_notes=analytics.missing_data_notes,
+            uncertainty_notes=[*review_notes, *analytics.missing_data_notes],
             provider=provider_name,
             read_only=True,
         )
