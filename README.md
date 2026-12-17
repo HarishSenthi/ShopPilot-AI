@@ -141,3 +141,17 @@ Production requires real Supabase JWT settings and rejects development authentic
 The original Next.js dashboard opens directly and provisions a fictional shop for each browser. The same-origin API proxy forwards the HTTP-only demo cookie to FastAPI. Fictional shops are saved in the database. Returning browsers renew their anonymous cookie for 365 days. Clearing or losing the cookie removes access to those shops. Shop registration, membership management and private shop APIs continue to require verified credentials.
 
 Keep BACKEND_INTERNAL_URL on the frontend and DATABASE_URL, Adaption configuration and private API verification settings on the backend. Frontend Supabase environment variables are no longer needed. Apply the Alembic migration on the backend before switching frontend traffic to the new release. Use a shared ingress rate limit in production to bound provisioning and AI usage across Vercel instances.
+
+### Daily business reports
+
+The Reports page shows today's live provisional figures and saved daily reports. Finance
+figures use integer paise. Revenue counts completed sales, and net profit deducts cost
+of goods sold and recorded expenses. Historical reports label their inventory snapshot
+date. Existing agent findings and recommendations are reused without new inference calls.
+Reports can be downloaded as PDF or CSV.
+
+The backend Vercel project schedules the report job at 18:29 UTC (23:59 IST).
+Configure a random server-side CRON_SECRET before deploying. Vercel Cron invokes the
+production backend. Invocation precision depends on the hosting plan. A delayed
+invocation after midnight finalizes the preceding local day. The composite shop/date
+key prevents duplicate reports. Apply the Alembic migration before serving reports.

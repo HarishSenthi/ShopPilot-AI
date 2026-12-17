@@ -11,6 +11,7 @@ from app.models.ai import (
     SimulationRun,
 )
 from app.models.catalog import Product, Supplier, SupplierPrice
+from app.models.daily_report import DailyReport
 from app.models.finance import Budget, Expense
 from app.models.inventory import InventoryBatch, StockMovement
 from app.models.marketing import MarketingObservation
@@ -25,6 +26,7 @@ __all__ = [
     "ApprovalEvent",
     "Base",
     "Budget",
+    "DailyReport",
     "Expense",
     "InventoryBatch",
     "MarketingObservation",
