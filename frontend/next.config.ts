@@ -2,22 +2,21 @@ import type { NextConfig } from "next";
 
 const backendOrigin =
   process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8000";
-const hostedDemo =
-  (process.env.VERCEL === "1" || process.env.NETLIFY === "true") &&
-  process.env.SHOPPILOT_LIVE_WORKSPACE !== "true";
+const hostedDemo = process.env.VERCEL === "1" || process.env.NETLIFY === "true";
 const demoRoutes = {
+  "": "/",
   settings: "/",
   dashboard: "/",
   inventory: "/inventory",
   finance: "/finance",
   "decision-lab": "/decision-lab",
-  agents: "/decision-lab",
-  "decision-war-room": "/decision-lab",
-  procurement: "/decision-lab",
-  demand: "/",
-  marketing: "/",
-  copilot: "/",
-  reports: "/",
+  agents: "/agents",
+  "decision-war-room": "/decision-war-room",
+  procurement: "/procurement",
+  demand: "/demand",
+  marketing: "/marketing",
+  copilot: "/copilot",
+  reports: "/reports",
 } as const;
 
 const nextConfig: NextConfig = {
