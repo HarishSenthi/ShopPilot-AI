@@ -5,6 +5,7 @@ import { WorkspaceProvider, useWorkspace } from './lib/workspace.jsx';
 import { AsyncState, Button, Empty, Field, Notice, Status } from './components/ui.jsx';
 import { Dashboard } from './views/Dashboard.jsx';
 import { Inventory, Sales, Finance } from './views/Operations.jsx';
+import { DemoFeature, demoPages } from './views/DemoFeatures.jsx';
 import { DecisionLab } from './views/DecisionLab.jsx';
 import mark from '../public/mark.svg?url';
 
@@ -53,7 +54,8 @@ function Shell() {
   const location = useLocation();
   const main = useRef(null);
   const initial = useRef(true);
-  const current = navigation.find(([path]) => path === location.pathname)?.[1] ?? 'Overview';
+  const workspaceNavigation = mode === 'demo' ? [...navigation, ...demoPages.map(([path, title]) => [path, title, Activity])] : navigation;
+  const current = workspaceNavigation.find(([path]) => path === location.pathname)?.[1] ?? 'Overview';
   const [signOutError, setSignOutError] = useState('');
   useEffect(() => {
     document.title = current + ' · ShopPilot AI';
@@ -70,7 +72,7 @@ function Shell() {
       {shop && <div className="shop-tile"><span className="shop-icon"><Store size={17} aria-hidden="true" /></span>
         {shops.data?.length > 1 ? <label className="shop-select"><span className="sr-only">Active shop</span><select value={shop.id} onChange={(event) => setShop(event.target.value)}>{shops.data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={15} aria-hidden="true" /></label> : <div className="shop-info"><strong>{shop.name}</strong><small>{mode === 'demo' ? 'Fictional shop' : shop.shop_type}</small></div>}
       </div>}
-      <nav aria-label="Workspace" className="navigation">{navigation.map(([to, label, Icon]) => <NavLink end={to === '/'} key={to} to={to}><Icon size={19} strokeWidth={1.8} aria-hidden="true" /><span>{label}</span></NavLink>)}</nav>
+      <nav aria-label="Workspace" className="navigation">{workspaceNavigation.map(([to, label, Icon]) => <NavLink end={to === '/'} key={to} to={to}><Icon size={19} strokeWidth={1.8} aria-hidden="true" /><span>{label}</span></NavLink>)}</nav>
       <div className="sidebar-foot">
         <span className="avatar" aria-hidden="true">{shop?.name?.slice(0, 1) ?? 'S'}</span>
         <div><strong>{mode === 'demo' ? 'Demo workspace' : 'Shop workspace'}</strong><small>{mode === 'demo' ? 'Fictional data' : (shop?.role ?? 'Member')}</small></div>
@@ -88,7 +90,9 @@ function Shell() {
         <AsyncState query={shops}>{() => shop ? <Routes key={mode + ':' + shop.id}>
           <Route index element={<Dashboard />} /><Route path="/inventory" element={<Inventory />} />
           <Route path="/sales" element={<Sales />} /><Route path="/finance" element={<Finance />} />
-          <Route path="/decision-lab" element={<DecisionLab />} /><Route path="*" element={<Navigate replace to="/" />} />
+          <Route path="/decision-lab" element={<DecisionLab />} />
+          {mode === 'demo' && demoPages.map(([path, title]) => <Route key={path} path={path} element={<DemoFeature key={path} path={path} title={title} />} />)}
+          <Route path="*" element={<Navigate replace to="/" />} />
         </Routes> : <Empty title="No shops available">Your account has no active shop membership. Ask your shop owner to grant access.</Empty>}</AsyncState>
       </main>
     </div>
