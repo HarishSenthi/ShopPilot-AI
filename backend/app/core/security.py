@@ -31,6 +31,7 @@ class AuthenticatedUser(BaseModel):
 
     user_id: uuid.UUID
     email: str | None = None
+    demo_shop_id: uuid.UUID | None = None
     role: str | None = None
 
 
@@ -156,21 +157,50 @@ def get_current_user(
     return user
 
 
+def get_workspace_user(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[Session, Depends(get_db)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    x_dev_user_id: Annotated[str | None, Header(alias="X-Dev-User-Id")] = None,
+) -> AuthenticatedUser:
+    """Resolve a demo cookie only for explicit, same-origin workspace requests."""
+    from app.core.demo_session import find_demo_session, require_demo_request
+
+    if request.headers.get("X-ShopPilot-Demo") != "1":
+        return get_current_user(request, credentials, settings, x_dev_user_id)
+    require_demo_request(request)
+    session = find_demo_session(request, db)
+    if session is None:
+        raise HTTPException(status_code=409, detail="Demo session expired. Reload the workspace.")
+    shop, member = session
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        request.app.state.demo_limit.check(("write", request.client.host if request.client else ""))
+        request.app.state.demo_session_limit.check(member.user_id)
+    return AuthenticatedUser(user_id=member.user_id, demo_shop_id=shop.id)
+
+
 def require_shop_member(
     allowed_roles: tuple[str, ...] = ("owner", "manager", "staff"),
+    *,
+    allow_demo: bool = True,
 ) -> Callable[..., ShopContext]:
     """Build a FastAPI dependency enforcing active shop membership and role."""
 
     def _dependency(
         shop_id: uuid.UUID,
-        current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+        current_user: Annotated[AuthenticatedUser, Depends(get_workspace_user)],
         db: Annotated[Session, Depends(get_db)],
     ) -> ShopContext:
+        demo_id = current_user.demo_shop_id
+        if demo_id is not None and (not allow_demo or shop_id != demo_id):
+            raise HTTPException(status_code=403, detail="Access denied for this shop.")
         stmt = (
             select(Shop, ShopMember)
             .join(ShopMember, ShopMember.shop_id == Shop.id)
             .where(
                 Shop.id == shop_id,
+                (Shop.demo_session_hash.is_not(None) if demo_id else Shop.demo_session_hash.is_(None)),
                 Shop.is_active.is_(True),
                 ShopMember.user_id == current_user.user_id,
                 ShopMember.is_active.is_(True),

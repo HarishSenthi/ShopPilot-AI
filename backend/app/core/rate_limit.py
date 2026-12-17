@@ -1,9 +1,9 @@
 """Process-local limits for authenticated submissions."""
 
+from collections.abc import Hashable
 from math import ceil
 from threading import Lock
 from time import monotonic
-from uuid import UUID
 
 from fastapi import HTTPException
 
@@ -13,9 +13,9 @@ class WriteRateLimit:
         self.per_minute = per_minute
         self.lock = Lock()
         self.expires = 0.0
-        self.counts: dict[UUID, int] = {}
+        self.counts: dict[Hashable, int] = {}
 
-    def check(self, user_id: UUID) -> None:
+    def check(self, user_id: Hashable) -> None:
         with self.lock:
             now = monotonic()
             if now >= self.expires:

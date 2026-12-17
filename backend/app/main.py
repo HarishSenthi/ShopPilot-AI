@@ -26,6 +26,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None if production else "/redoc",
     )
     app.state.write_rate_limit = WriteRateLimit(resolved_settings.write_requests_per_minute)
+    app.state.demo_limit = WriteRateLimit(30)
+    app.state.demo_session_limit = WriteRateLimit(20)
+    app.state.demo_provision_limit = WriteRateLimit(5)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

@@ -3,15 +3,10 @@ import { uniqueId } from '../lib/format.js';
 const settings = import.meta.env.MODE === 'shoppilot-demo' ? {} : import.meta.env;
 export const apiBase = (settings.VITE_API_BASE_URL ?? '').trim().replace(/\/$/, '');
 export const devUser = settings.DEV ? settings.VITE_DEV_USER_ID?.trim() : undefined;
-export const supabaseConfig = settings.VITE_SUPABASE_URL && settings.VITE_SUPABASE_ANON_KEY
-  ? [settings.VITE_SUPABASE_URL, settings.VITE_SUPABASE_ANON_KEY]
-  : null;
-
-export function createApi({ token, devUserId, base = apiBase } = {}) {
+export function createApi({ devUserId, base = apiBase } = {}) {
   async function request(path, { method = 'GET', body, signal, idempotencyKey } = {}) {
     const headers = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (token) headers.Authorization = 'Bearer ' + token;
     if (devUserId) headers['X-Dev-User-Id'] = devUserId;
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
     let response;

@@ -135,3 +135,9 @@ See [the Marketing Agent guide](docs/marketing_agent.md) for the local demo, ver
 Production requires real Supabase JWT settings and rejects development authentication, debug logging, and SQL echo. API documentation is available in development. Use exact origins in `CORS_ORIGINS`, such as `https://shop.example`, when accessing the API from another origin.
 
 `WRITE_REQUESTS_PER_MINUTE` defaults to 120 authenticated submissions per user per backend worker. A limited request receives HTTP 429 with `Retry-After`. Use a shared ingress limiter for a deployment-wide limit across multiple workers or to throttle unauthenticated traffic.
+
+### Public workspace deployment
+
+The original Next.js dashboard opens directly and provisions a fictional shop for each browser. The same-origin API proxy forwards the HTTP-only demo cookie to FastAPI. Demo sessions expire after 24 hours. Shop registration, membership management and private shop APIs continue to require verified credentials.
+
+Keep BACKEND_INTERNAL_URL on the frontend and DATABASE_URL, Adaption configuration and private API verification settings on the backend. Frontend Supabase environment variables are no longer needed. Apply the Alembic migration on the backend before switching frontend traffic to the new release. Use a shared ingress rate limit in production to bound provisioning and AI usage across Vercel instances.

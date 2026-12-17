@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { apiBase, createApi, devUser, supabaseConfig } from '../services/api.js';
+import { apiBase, createApi, devUser } from '../services/api.js';
 import { createDemoApi } from '../services/demo.js';
 
 const Workspace = createContext(null);
@@ -23,38 +23,19 @@ export function useQuery(loader, refreshKey = 0) {
 }
 
 export function WorkspaceProvider({ children }) {
-  const [mode, setMode] = useState(apiBase ? 'live' : 'demo');
-  const [auth, setAuth] = useState({ loading: Boolean(apiBase && supabaseConfig && !devUser), client: null, session: null });
+  const liveAvailable = Boolean(apiBase && devUser);
+  const [mode, setMode] = useState(liveAvailable ? 'live' : 'demo');
   const [selection, setSelection] = useState('');
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
-  useEffect(() => {
-    if (!apiBase || !supabaseConfig || devUser) return;
-    let unsub;
-    let active = true;
-    import('@supabase/supabase-js').then(({ createClient }) => {
-      if (!active) return;
-      const client = createClient(...supabaseConfig);
-      const { data } = client.auth.onAuthStateChange((_event, session) => {
-        if (active) setAuth({ loading: false, client, session });
-      });
-      unsub = data.subscription;
-    }).catch((error) => {
-      if (active) setAuth({ loading: false, client: null, session: null, error });
-    });
-    return () => { active = false; unsub?.unsubscribe(); };
-  }, []);
-
   const demo = useMemo(() => createDemoApi(), []);
-  const token = auth.session?.access_token;
-  const ready = mode === 'demo' || Boolean(devUser || token);
-  const api = useMemo(() => mode === 'demo' ? demo : createApi({ token, devUserId: devUser }), [mode, demo, token]);
-  const shopLoader = useMemo(() => ready ? (signal) => api.shops(signal) : null, [api, ready]);
+  const api = useMemo(() => mode === 'demo' ? demo : createApi({ devUserId: devUser }), [mode, demo]);
+  const shopLoader = useMemo(() => (signal) => api.shops(signal), [api]);
   const shops = useQuery(shopLoader);
   const shop = shops.data?.find(({ id }) => id === selection) ?? shops.data?.[0];
   const setShop = (id) => setSelection(id);
   const chooseMode = (next) => { setSelection(''); setMode(next); };
-  return <Workspace.Provider value={{ api, mode, chooseMode, auth, ready, shops, shop, setShop, revision, refresh, liveAvailable: Boolean(apiBase) }}>{children}</Workspace.Provider>;
+  return <Workspace.Provider value={{ api, mode, chooseMode, shops, shop, setShop, revision, refresh, liveAvailable }}>{children}</Workspace.Provider>;
 }
 
 export const useWorkspace = () => useContext(Workspace);

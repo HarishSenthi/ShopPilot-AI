@@ -55,6 +55,7 @@ class ShopRepository:
             .join(ShopMember, ShopMember.shop_id == Shop.id)
             .where(
                 Shop.is_active.is_(True),
+                Shop.demo_session_hash.is_(None),
                 ShopMember.user_id == user_id,
                 ShopMember.is_active.is_(True),
             )

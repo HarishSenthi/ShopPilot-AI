@@ -19,13 +19,6 @@ import type {
   Supplier,
   SupplierPrice,
 } from "@/types/api";
-import { supabase } from "@/lib/supabase";
-
-export const DEFAULT_DEMO_USER_ID = "11111111-1111-4111-8111-111111111111";
-
-const API_PREFIX =
-  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || "";
-
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -37,27 +30,6 @@ export class ApiError extends Error {
   }
 }
 
-async function getAuthHeaders(path: string): Promise<Record<string, string>> {
-  if (path.endsWith("/health")) return {};
-  if (supabase) {
-    const { data, error } = await supabase.auth.getSession();
-    if (error || !data.session) {
-      throw new ApiError(401, "Sign in under Settings to open your ShopPilot workspace.");
-    }
-    return { Authorization: `Bearer ${data.session.access_token}` };
-  }
-  if (typeof window === "undefined") {
-    return { "X-Dev-User-Id": DEFAULT_DEMO_USER_ID };
-  }
-  const jwt = window.localStorage.getItem("shoppilot_jwt");
-  if (jwt && jwt.trim()) {
-    return { Authorization: `Bearer ${jwt.trim()}` };
-  }
-  const devUserId =
-    window.localStorage.getItem("shoppilot_dev_user_id") || DEFAULT_DEMO_USER_ID;
-  return { "X-Dev-User-Id": devUserId };
-}
-
 export async function request<T>(
   path: string,
   options: RequestInit & { idempotencyKey?: string } = {},
@@ -65,14 +37,14 @@ export async function request<T>(
   const { idempotencyKey, headers, ...rest } = options;
   const mergedHeaders: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(await getAuthHeaders(path)),
+    "X-ShopPilot-Demo": "1",
     ...(headers as Record<string, string> | undefined),
   };
   if (idempotencyKey) {
     mergedHeaders["Idempotency-Key"] = idempotencyKey;
   }
 
-  const res = await fetch(`${API_PREFIX}${path}`, {
+  const res = await fetch(path, {
     ...rest,
     headers: mergedHeaders,
     cache: "no-store",
@@ -100,17 +72,7 @@ export async function request<T>(
 export const shopPilotApi = {
   getHealth: () => request<HealthResponse>("/api/v1/health"),
 
-  listShops: () => request<Shop[]>("/api/v1/shops"),
-  createShop: (payload: {
-    name: string;
-    shop_type: Shop["shop_type"];
-    address?: string;
-    phone?: string;
-  }) =>
-    request<Shop>("/api/v1/shops", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+  openDemoSession: () => request<Shop[]>("/api/v1/shops/demo-session", { method: "POST" }),
   updateShop: (shopId: string, payload: Partial<Shop>) =>
     request<Shop>(`/api/v1/shops/${shopId}`, {
       method: "PATCH",

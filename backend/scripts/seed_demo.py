@@ -32,11 +32,15 @@ def seed_demo_shop(
     *,
     owner_user_id: uuid.UUID = DEMO_OWNER_USER_ID,
     as_of_date: date | None = None,
+    demo_session_hash: str | None = None,
 ) -> Shop:
     """Populate the demo kirana store with explicit stock, expiry, overstock, and budget."""
-    existing = db.scalar(select(Shop).where(Shop.name == DEMO_SHOP_NAME))
-    if existing is not None:
-        return existing
+    if demo_session_hash is None:
+        existing = db.scalar(select(Shop).where(
+            Shop.name == DEMO_SHOP_NAME, Shop.demo_session_hash.is_(None)
+        ))
+        if existing is not None:
+            return existing
 
     ref_date = as_of_date or datetime.now(UTC).date()
     shop_resp = ShopService.create_shop(
@@ -52,6 +56,10 @@ def seed_demo_shop(
         ),
     )
     shop_id = shop_resp.id
+    shop = db.get(Shop, shop_id)
+    assert shop is not None
+    shop.demo_session_hash = demo_session_hash
+    db.flush()
 
     # Create products matching Section 11 target & ending stock requirements:
     # - Rice: 5 units left, target 25

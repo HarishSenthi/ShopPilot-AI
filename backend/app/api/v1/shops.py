@@ -1,17 +1,24 @@
 """FastAPI router for shop registration, profile management, and memberships."""
 
+import uuid
+from hashlib import sha256
+from secrets import token_urlsafe
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.demo_session import COOKIE, LIFETIME, find_demo_session, require_demo_request
 from app.core.security import (
     AuthenticatedUser,
     ShopContext,
     get_current_user,
     require_shop_member,
 )
+from app.models.shop import ShopMember
 from app.schemas.shop import (
     ShopCreate,
     ShopMemberResponse,
@@ -43,6 +50,49 @@ def list_my_shops(
     return ShopService.list_user_shops(db, user_id=current_user.user_id)
 
 
+@router.post("/demo-session", response_model=list[ShopResponse])
+def open_demo_session(
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[ShopResponse]:
+    """Open or reuse one isolated, fictional shop without account signup."""
+    require_demo_request(request)
+    session = find_demo_session(request, db)
+    if session:
+        return [ShopService.get_shop_response(*session)]
+
+    request.app.state.demo_provision_limit.check(request.client.host if request.client else "")
+    request.app.state.demo_limit.check("provision")
+    from scripts.seed_demo import seed_demo_shop
+
+    token = token_urlsafe(32)
+    owner_id = uuid.uuid4()
+    # The existing seed services commit their own units of work. Keep those
+    # commits inside savepoints until the complete fictional shop is ready.
+    db.rollback()
+    with db.get_bind().begin() as connection:
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("BEGIN")
+        with Session(bind=connection, join_transaction_mode="create_savepoint") as seed_db:
+            shop = seed_demo_shop(
+                seed_db, owner_user_id=owner_id,
+                demo_session_hash=sha256(token.encode()).hexdigest(),
+            )
+            member = seed_db.scalars(select(ShopMember).where(
+                ShopMember.shop_id == shop.id, ShopMember.user_id == owner_id,
+            )).one()
+            result = ShopService.get_shop_response(shop, member)
+            seed_db.commit()
+
+    response.set_cookie(
+        COOKIE, token, max_age=int(LIFETIME.total_seconds()), httponly=True,
+        secure=settings.environment.lower() == "production", samesite="strict",
+    )
+    return [result]
+
+
 @router.get("/{shop_id}", response_model=ShopResponse)
 def get_shop(
     ctx: Annotated[ShopContext, Depends(require_shop_member())],
@@ -54,7 +104,7 @@ def get_shop(
 @router.patch("/{shop_id}", response_model=ShopResponse)
 def update_shop(
     payload: ShopUpdate,
-    ctx: Annotated[ShopContext, Depends(require_shop_member(("owner", "manager")))],
+    ctx: Annotated[ShopContext, Depends(require_shop_member(("owner", "manager"), allow_demo=False))],
     db: Annotated[Session, Depends(get_db)],
 ) -> ShopResponse:
     """Update a shop profile (owner or manager only)."""
@@ -68,7 +118,7 @@ def update_shop(
 
 @router.get("/{shop_id}/members", response_model=list[ShopMemberResponse])
 def list_shop_members(
-    ctx: Annotated[ShopContext, Depends(require_shop_member(("owner", "manager")))],
+    ctx: Annotated[ShopContext, Depends(require_shop_member(("owner", "manager"), allow_demo=False))],
     db: Annotated[Session, Depends(get_db)],
 ) -> list[ShopMemberResponse]:
     """List memberships for a shop (owner or manager only)."""
@@ -83,7 +133,7 @@ def list_shop_members(
 )
 def upsert_shop_member(
     payload: ShopMemberUpsert,
-    ctx: Annotated[ShopContext, Depends(require_shop_member(("owner",)))],
+    ctx: Annotated[ShopContext, Depends(require_shop_member(("owner",), allow_demo=False))],
     db: Annotated[Session, Depends(get_db)],
 ) -> ShopMemberResponse:
     """Add or update a shop member's role (owner only)."""
