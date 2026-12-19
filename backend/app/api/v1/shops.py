@@ -53,8 +53,12 @@ def list_my_shops(
 
 def set_demo_cookie(response: Response, token: str, settings: Settings) -> None:
     response.set_cookie(
-        COOKIE, token, max_age=int(LIFETIME.total_seconds()), httponly=True,
-        secure=settings.environment.lower() == "production", samesite="strict",
+        COOKIE,
+        token,
+        max_age=int(LIFETIME.total_seconds()),
+        httponly=True,
+        secure=settings.environment.lower() == "production",
+        samesite="strict",
     )
 
 
@@ -86,12 +90,16 @@ def open_demo_session(
             connection.exec_driver_sql("BEGIN")
         with Session(bind=connection, join_transaction_mode="create_savepoint") as seed_db:
             shop = seed_demo_shop(
-                seed_db, owner_user_id=owner_id,
+                seed_db,
+                owner_user_id=owner_id,
                 demo_session_hash=sha256(token.encode()).hexdigest(),
             )
-            member = seed_db.scalars(select(ShopMember).where(
-                ShopMember.shop_id == shop.id, ShopMember.user_id == owner_id,
-            )).one()
+            member = seed_db.scalars(
+                select(ShopMember).where(
+                    ShopMember.shop_id == shop.id,
+                    ShopMember.user_id == owner_id,
+                )
+            ).one()
             result = ShopService.get_shop_response(shop, member)
             seed_db.commit()
 
@@ -110,7 +118,9 @@ def create_demo_shop(
     if not payload.name.strip():
         raise HTTPException(status_code=422, detail="Enter a shop name.")
     return ShopService.create_shop(
-        db, owner_user_id=user.user_id, payload=payload,
+        db,
+        owner_user_id=user.user_id,
+        payload=payload,
         demo_session_hash=user.demo_session_hash,
     )
 
@@ -126,7 +136,9 @@ def get_shop(
 @router.patch("/{shop_id}", response_model=ShopResponse)
 def update_shop(
     payload: ShopUpdate,
-    ctx: Annotated[ShopContext, Depends(require_shop_member(("owner", "manager"), allow_demo=False))],
+    ctx: Annotated[
+        ShopContext, Depends(require_shop_member(("owner", "manager"), allow_demo=False))
+    ],
     db: Annotated[Session, Depends(get_db)],
 ) -> ShopResponse:
     """Update a shop profile (owner or manager only)."""
@@ -140,7 +152,9 @@ def update_shop(
 
 @router.get("/{shop_id}/members", response_model=list[ShopMemberResponse])
 def list_shop_members(
-    ctx: Annotated[ShopContext, Depends(require_shop_member(("owner", "manager"), allow_demo=False))],
+    ctx: Annotated[
+        ShopContext, Depends(require_shop_member(("owner", "manager"), allow_demo=False))
+    ],
     db: Annotated[Session, Depends(get_db)],
 ) -> list[ShopMemberResponse]:
     """List memberships for a shop (owner or manager only)."""

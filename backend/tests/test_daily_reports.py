@@ -19,16 +19,37 @@ def test_daily_report_isolation_regeneration_and_csv(client, db_session):
     shop = client.post("/api/v1/shops", json={"name": "Report Test"}, headers=owner).json()
     day = today() - timedelta(days=1)
     start, end = bounds(day)
-    db_session.add_all([
-        Sale(shop_id=UUID(shop["id"]), sale_number="IN", status="completed", created_at=start,
-             total_revenue=Decimal("200.00"), total_cogs=Decimal("80.00"), gross_profit=Decimal("120.00")),
-        Sale(shop_id=UUID(shop["id"]), sale_number="OUT", status="completed", created_at=end,
-             total_revenue=Decimal("999.00"), total_cogs=Decimal("0"), gross_profit=Decimal("999.00")),
-        Expense(shop_id=UUID(shop["id"]), amount=Decimal("25.00"), category="Rent",
-                description="Test expense", expense_date=day),
-    ])
+    db_session.add_all(
+        [
+            Sale(
+                shop_id=UUID(shop["id"]),
+                sale_number="IN",
+                status="completed",
+                created_at=start,
+                total_revenue=Decimal("200.00"),
+                total_cogs=Decimal("80.00"),
+                gross_profit=Decimal("120.00"),
+            ),
+            Sale(
+                shop_id=UUID(shop["id"]),
+                sale_number="OUT",
+                status="completed",
+                created_at=end,
+                total_revenue=Decimal("999.00"),
+                total_cogs=Decimal("0"),
+                gross_profit=Decimal("999.00"),
+            ),
+            Expense(
+                shop_id=UUID(shop["id"]),
+                amount=Decimal("25.00"),
+                category="Rent",
+                description="Test expense",
+                expense_date=day,
+            ),
+        ]
+    )
     db_session.commit()
-    base = f'/api/v1/shops/{shop["id"]}/daily-reports'
+    base = f"/api/v1/shops/{shop['id']}/daily-reports"
     assert client.get(f"{base}/{day}", headers=other).status_code == 403
     for _ in range(2):
         response = client.post(f"{base}/{day}", headers=owner)

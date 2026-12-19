@@ -103,6 +103,36 @@ Run from `backend/`:
 .\.venv\Scripts\pytest.exe -v
 ```
 
+### Tests & Verification Performed
+
+Latest full verification run on Windows (Python 3.14.7 backend virtualenv, Node.js frontend):
+
+| Check | Command | Verified result |
+|---|---|---|
+| Backend venv & dependencies | `.venv` with `.[dev]` extras | Present and importable; not reinstalled in this run |
+| Backend lint | `.\.venv\Scripts\ruff.exe check app tests` | **Pass** — `All checks passed!` (0 errors) |
+| Backend format | `.\.venv\Scripts\ruff.exe format --check app tests` | **Pass** — `92 files already formatted` |
+| Backend tests | `.\.venv\Scripts\pytest.exe -v` | **Pass** — `88 passed`, 0 failed (47.19s) |
+| Frontend dependencies | `npm ci` (`frontend/node_modules`) | Present from a prior install; not reinstalled in this run |
+| Frontend typecheck | `npm run typecheck` (`tsc --noEmit`) | **Pass** — no type errors |
+| Frontend unit tests | `node --test test/format-and-demo.test.js` | **Pass** — 4 tests, 4 pass, 0 fail |
+| Frontend production build | `npm run build` (`vite build` prebuild + `next build`) | **Pass** — compiled successfully, static route table generated |
+| Frontend lint | `npm run lint` (`next lint`) | **Not run** — requires an ESLint configuration |
+
+`npm run lint` invokes `next lint`, which has no ESLint configuration in this repository and
+therefore prompts interactively; it must not be run non-interactively until an ESLint config
+(for example `eslint.config.mjs`) is added.
+
+Fixes applied to reach a clean run:
+
+- `backend/alembic/env.py` — `fileConfig(config.config_file_name, disable_existing_loggers=False)`
+  so Alembic's logging setup no longer disables loggers that other tests rely on (this removed an
+  order-dependent `pytest`/`caplog` failure when the full suite ran in a single process).
+- Backend ruff auto-fixes (import sorting and related `ruff check --fix` findings) plus
+  `ruff format` across `app/` and `tests/`, and manual wrapping of the remaining `E501`
+  long lines in `app/api/v1/daily_reports.py` (string literals split with implicit
+  concatenation, so generated report/PDF/CSV text is unchanged).
+
 ---
 
 ## Docker Compose (Separate Backend + Database Services)

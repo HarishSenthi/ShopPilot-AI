@@ -16,10 +16,10 @@ LIFETIME = timedelta(days=365)
 def require_demo_request(request: Request) -> None:
     # A custom header prevents HTML form writes. Cross-origin clients cannot set it
     # because it is excluded from the API's CORS allowlist.
-    if (
-        request.headers.get("X-ShopPilot-Demo") != "1"
-        or request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}
-    ):
+    if request.headers.get("X-ShopPilot-Demo") != "1" or request.headers.get("Sec-Fetch-Site") in {
+        "cross-site",
+        "same-site",
+    }:
         raise HTTPException(status_code=403, detail="Demo requests must use the workspace origin.")
 
 
