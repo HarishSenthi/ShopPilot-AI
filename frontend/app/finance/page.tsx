@@ -209,7 +209,7 @@ function ShopFinance() {
 
   const chartData = summary
     ? [
-        { name: "Revenue", value: Number(summary.revenue), fill: "#19251F" },
+        { name: "Revenue", value: Number(summary.revenue), fill: "#367A9B" },
         { name: "COGS", value: Number(summary.cogs), fill: "#68736B" },
         {
           name: "Gross Profit",
