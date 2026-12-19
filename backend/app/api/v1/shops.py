@@ -71,10 +71,10 @@ def open_demo_session(
 ) -> list[ShopResponse]:
     """Open or reuse one isolated, fictional shop without account signup."""
     require_demo_request(request)
-    shops = list_demo_shops(request, db)
+    shops = list_demo_shops(request, db, include_archived=True)
     if shops:
         set_demo_cookie(response, request.cookies[COOKIE], settings)
-        return [ShopService.get_shop_response(shop, member) for shop, member in shops]
+        return [ShopService.get_shop_response(shop, member) for shop, member in shops if shop.is_active]
 
     request.app.state.demo_provision_limit.check(request.client.host if request.client else "")
     request.app.state.demo_limit.check("provision")
@@ -123,6 +123,18 @@ def create_demo_shop(
         payload=payload,
         demo_session_hash=user.demo_session_hash,
     )
+
+
+@router.delete("/demo-session/shops/{shop_id}", response_model=ShopResponse)
+def archive_demo_shop(
+    ctx: Annotated[ShopContext, Depends(require_shop_member(("owner",)))],
+    db: Annotated[Session, Depends(get_db)],
+) -> ShopResponse:
+    if ctx.user.demo_session_hash is None:
+        raise HTTPException(status_code=403, detail="An anonymous workspace is required.")
+    ctx.shop.is_active = False
+    db.commit()
+    return ShopService.get_shop_response(ctx.shop, ctx.membership)
 
 
 @router.get("/{shop_id}", response_model=ShopResponse)

@@ -23,7 +23,7 @@ def require_demo_request(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Demo requests must use the workspace origin.")
 
 
-def list_demo_shops(request: Request, db: Session) -> list[tuple[Shop, ShopMember]]:
+def list_demo_shops(request: Request, db: Session, *, include_archived: bool = False) -> list[tuple[Shop, ShopMember]]:
     token = request.cookies.get(COOKIE, "")
     if len(token) != 43 or not token.isascii():
         return []
@@ -32,7 +32,6 @@ def list_demo_shops(request: Request, db: Session) -> list[tuple[Shop, ShopMembe
         .join(ShopMember, ShopMember.shop_id == Shop.id)
         .where(
             Shop.demo_session_hash == sha256(token.encode()).hexdigest(),
-            Shop.is_active.is_(True),
             ShopMember.is_active.is_(True),
             ShopMember.role == "owner",
         )
@@ -41,9 +40,12 @@ def list_demo_shops(request: Request, db: Session) -> list[tuple[Shop, ShopMembe
     if not rows:
         return []
     owner_id = rows[0][1].user_id
-    return [(shop, member) for shop, member in rows if member.user_id == owner_id]
+    return [
+        (shop, member) for shop, member in rows
+        if member.user_id == owner_id and (include_archived or shop.is_active)
+    ]
 
 
 def find_demo_session(request: Request, db: Session) -> tuple[Shop, ShopMember] | None:
-    shops = list_demo_shops(request, db)
+    shops = list_demo_shops(request, db, include_archived=True)
     return shops[0] if shops else None

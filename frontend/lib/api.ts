@@ -77,6 +77,8 @@ export const shopPilotApi = {
       method: "POST",
       body: JSON.stringify({ name, shop_type }),
     }),
+  archiveDemoShop: (shopId: string) =>
+    request<Shop>("/api/v1/shops/demo-session/shops/" + shopId, { method: "DELETE" }),
   openDemoSession: () => request<Shop[]>("/api/v1/shops/demo-session", { method: "POST" }),
   updateShop: (shopId: string, payload: Partial<Shop>) =>
     request<Shop>(`/api/v1/shops/${shopId}`, {

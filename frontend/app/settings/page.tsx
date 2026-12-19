@@ -16,19 +16,21 @@ import { shopPilotApi } from "@/lib/api";
 import type { HealthResponse, Shop } from "@/types/api";
 
 export default function SettingsPage() {
-  const { activeShop, setActiveShopId } = useShop();
+  const { activeShop, shops, loading, refreshWorkspace, setActiveShopId } = useShop();
   const [name, setName] = useState("");
   const [category, setCategory] = useState<Shop["shop_type"]>("kirana");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [createdName, setCreatedName] = useState("");
+  const [removedName, setRemovedName] = useState("");
 
   async function addShop(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!activeShop || pending || !name.trim()) return;
+    if (loading || pending || !name.trim()) return;
     setPending(true);
     setError("");
     setCreatedName("");
+    setRemovedName("");
     try {
       const shop = await shopPilotApi.createDemoShop(name.trim(), category);
       setActiveShopId(shop.id);
@@ -36,6 +38,22 @@ export default function SettingsPage() {
       setName("");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Unable to create the shop.");
+    } finally {
+      setPending(false);
+    }
+  }
+  async function removeShop(shop: Shop) {
+    if (pending || !window.confirm("Remove " + shop.name + " from this workspace? Its records will be archived.")) return;
+    setPending(true);
+    setError("");
+    setCreatedName("");
+    setRemovedName("");
+    try {
+      await shopPilotApi.archiveDemoShop(shop.id);
+      await refreshWorkspace();
+      setRemovedName(shop.name);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Unable to remove the shop.");
     } finally {
       setPending(false);
     }
@@ -51,7 +69,7 @@ export default function SettingsPage() {
   return (
     <AppShell
       title="Settings & Store Setup"
-      subtitle="Add fictional shops and check service status."
+      subtitle="Manage fictional shops and check service status."
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -82,12 +100,29 @@ export default function SettingsPage() {
                   <option value="other">Other</option>
                 </select>
               </label>
-              <Button type="submit" disabled={!activeShop || pending || !name.trim()}>
+              <Button type="submit" disabled={loading || pending || !name.trim()}>
                 {pending ? "Adding shop…" : "Add shop"}
               </Button>
               {createdName && <p role="status">{createdName} was added. Open Overview to see its dashboard.</p>}
               {error && <p role="alert">{error}</p>}
             </form>
+            <div className="mt-5 space-y-2 border-t border-current/15 pt-4 text-sm">
+              <h3 className="font-semibold">Your shops</h3>
+              {shops.length === 0 && !loading && <p>No shops in this workspace.</p>}
+              <ul className="space-y-2">
+                {shops.map((shop) => (
+                  <li key={shop.id} className="flex items-center justify-between gap-3">
+                    <span>{shop.name}</span>
+                    <Button type="button" variant="secondary" size="sm"
+                      aria-label={"Remove " + shop.name} disabled={pending || loading}
+                      onClick={() => void removeShop(shop)}>
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {removedName && <p role="status">{removedName} was archived.</p>}
+            </div>
           </CardContent>
         </Card>
 
