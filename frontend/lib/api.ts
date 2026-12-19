@@ -122,6 +122,9 @@ export const shopPilotApi = {
       body: JSON.stringify(payload),
     }),
 
+  removeProduct: (shopId: string, productId: string) =>
+    request<Product>("/api/v1/shops/" + shopId + "/products/" + productId, { method: "DELETE" }),
+
   listSuppliers: (shopId: string) =>
     request<Supplier[]>(`/api/v1/shops/${shopId}/suppliers`),
   listSupplierPrices: (shopId: string) =>

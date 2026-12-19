@@ -41,7 +41,13 @@ const productSchema = z.object({
 type ProductFormValues = z.infer<typeof productSchema>;
 
 export default function InventoryPage() {
+  const { activeShop } = useShop();
+  return <ShopInventory key={activeShop?.id ?? "no-shop"} />;
+}
+
+function ShopInventory() {
   const { activeShop, refreshWorkspace } = useShop();
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [overview, setOverview] = useState<InventoryOverview | null>(null);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,10 +98,12 @@ export default function InventoryPage() {
       ]);
       setOverview(inv);
       setMovements(movs);
-      if (inv.products[0]) {
-        setBatchProductId((prev) => prev || inv.products[0].product_id);
-        setMovProductId((prev) => prev || inv.products[0].product_id);
-      }
+      const nextProduct = (current: string) =>
+        inv.products.some((product) => product.product_id === current)
+          ? current
+          : inv.products[0]?.product_id ?? "";
+      setBatchProductId(nextProduct);
+      setMovProductId(nextProduct);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to load inventory.",
@@ -122,6 +130,23 @@ export default function InventoryPage() {
       setError(
         err instanceof Error ? err.message : "Failed to create product.",
       );
+    }
+  }
+
+  async function removeProduct(product: InventoryOverview["products"][number]) {
+    if (!activeShop || removingId) return;
+    if (!window.confirm(`Remove ${product.name} from active inventory? Past sales and stock history will be kept.`)) return;
+    setRemovingId(product.product_id);
+    setError(null);
+    setNotice(null);
+    try {
+      await shopPilotApi.removeProduct(activeShop.id, product.product_id);
+      setNotice(`Removed ${product.name} from active inventory.`);
+      await Promise.all([loadInventory(), refreshWorkspace()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to remove product.");
+    } finally {
+      setRemovingId(null);
     }
   }
 
@@ -561,6 +586,7 @@ export default function InventoryPage() {
                       <th className="pb-2.5 text-right font-semibold">Target</th>
                       <th className="pb-2.5 font-semibold pl-4">Expiry Risk</th>
                       <th className="pb-2.5 text-right font-semibold">Status</th>
+                      <th className="pb-2.5 pl-3 text-right font-semibold">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#D9D7CC] dark:divide-[#2C3B32]">
@@ -615,6 +641,13 @@ export default function InventoryPage() {
                             ) : (
                               <Badge variant="emerald">Healthy</Badge>
                             )}
+                          </td>
+                          <td className="py-3 pl-3 text-right">
+                            <Button type="button" variant="secondary" size="sm"
+                              aria-label={`Remove ${p.name}`} disabled={removingId !== null}
+                              onClick={() => void removeProduct(p)}>
+                              {removingId === p.product_id ? "Removing…" : "Remove"}
+                            </Button>
                           </td>
                         </tr>
                       );
