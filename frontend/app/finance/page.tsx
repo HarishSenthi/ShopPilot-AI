@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   IndianRupee,
   Plus,
@@ -37,6 +37,11 @@ import { formatDate, formatDateTime, formatINR, makeIdempotencyKey } from "@/lib
 import type { Expense, FinanceSummary, Product, Sale } from "@/types/api";
 
 export default function FinancePage() {
+  const { activeShop } = useShop();
+  return <ShopFinance key={activeShop?.id ?? "no-shop"} />;
+}
+
+function ShopFinance() {
   const { activeShop, refreshWorkspace } = useShop();
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
   const [sales, setSales] = useState<Sale[]>([]);
@@ -47,8 +52,10 @@ export default function FinancePage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   // Quick POS Sale state
-  const [saleProductId, setSaleProductId] = useState("");
-  const [saleQty, setSaleQty] = useState("1");
+  const [saleLines, setSaleLines] = useState([{ id: 0, productId: "", quantity: "1" }]);
+  const nextLine = useRef(1);
+  const saleRequest = useRef<{ payload: string; key: string } | null>(null);
+  const [savingSale, setSavingSale] = useState(false);
   const [salePayment, setSalePayment] = useState("upi");
 
   // Quick Expense state
@@ -79,9 +86,10 @@ export default function FinancePage() {
         setBudgetTotal(fin.total_budget);
         setBudgetReserve(fin.minimum_cash_reserve);
       }
-      if (prods[0]) {
-        setSaleProductId((prev) => prev || prods[0].id);
-      }
+      setSaleLines((lines) => lines.map((line) => ({
+        ...line,
+        productId: prods.some((product) => product.id === line.productId) ? line.productId : "",
+      })));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to load finance data.",
@@ -97,23 +105,35 @@ export default function FinancePage() {
 
   async function handleCreateSale(e: React.FormEvent) {
     e.preventDefault();
-    if (!activeShop || !saleProductId) return;
+    if (!activeShop || savingSale) return;
+    const items = saleLines.map((line) => ({
+      product_id: line.productId,
+      quantity: Number(line.quantity),
+    }));
+    if (items.some((item) => !item.product_id || !Number.isSafeInteger(item.quantity) || item.quantity < 1)) {
+      setError("Choose a product and enter a whole quantity for every line.");
+      return;
+    }
+    const payload = { items, payment_method: salePayment };
+    const signature = JSON.stringify(payload);
+    if (saleRequest.current?.payload !== signature) {
+      saleRequest.current = { payload: signature, key: makeIdempotencyKey("pos-sale") };
+    }
+    setSavingSale(true);
     setError(null);
+    setNotice(null);
     try {
-      const sale = await shopPilotApi.createSale(
-        activeShop.id,
-        {
-          items: [{ product_id: saleProductId, quantity: Number(saleQty) }],
-          payment_method: salePayment,
-        },
-        makeIdempotencyKey("pos-sale"),
-      );
+      const sale = await shopPilotApi.createSale(activeShop.id, payload, saleRequest.current.key);
+      saleRequest.current = null;
+      setSaleLines([{ id: 0, productId: "", quantity: "1" }]);
       setNotice(
         `Recorded sale ${sale.sale_number} (${formatINR(sale.total_revenue)}, Gross profit ${formatINR(sale.gross_profit)}).`,
       );
       await Promise.all([loadFinance(), refreshWorkspace()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create sale.");
+    } finally {
+      setSavingSale(false);
     }
   }
 
@@ -370,47 +390,64 @@ export default function FinancePage() {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <form
-                    onSubmit={handleCreateSale}
-                    className="grid gap-3 sm:grid-cols-4"
-                  >
-                    <select
-                      value={saleProductId}
-                      onChange={(e) => setSaleProductId(e.target.value)}
-                      className="h-9 rounded-md border border-[#D9D7CC] bg-[#FFFEFA] px-3 text-xs focus:border-[#527464] focus:outline-none sm:col-span-2 dark:border-[#2C3B32] dark:bg-[#121A16]"
-                    >
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.current_stock} left ·{" "}
-                          {formatINR(p.selling_price)})
-                        </option>
+                  <form onSubmit={handleCreateSale} className="space-y-3">
+                    <fieldset disabled={savingSale} className="space-y-3">
+                      <legend className="sr-only">Sale products</legend>
+                      {saleLines.map((line, index) => (
+                        <div key={line.id} className="grid grid-cols-[minmax(0,1fr)_5rem_auto] items-center gap-2">
+                          <select
+                            aria-label={`Product ${index + 1}`}
+                            required
+                            value={line.productId}
+                            onChange={(event) => setSaleLines((lines) => lines.map((item) =>
+                              item.id === line.id ? { ...item, productId: event.target.value } : item
+                            ))}
+                            className="h-9 min-w-0 rounded-md border border-[#D9D7CC] bg-[#FFFEFA] px-2 text-xs dark:border-[#2C3B32] dark:bg-[#121A16]"
+                          >
+                            <option value="">Choose product</option>
+                            {products.map((product) => (
+                              <option key={product.id} value={product.id}
+                                disabled={saleLines.some((item) => item.id !== line.id && item.productId === product.id)}>
+                                {product.name} ({product.current_stock} left · {formatINR(product.selling_price)})
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            aria-label={`Quantity ${index + 1}`}
+                            type="number" required min={1} step={1} value={line.quantity}
+                            onChange={(event) => setSaleLines((lines) => lines.map((item) =>
+                              item.id === line.id ? { ...item, quantity: event.target.value } : item
+                            ))}
+                            className="h-9 min-w-0 rounded-md border border-[#D9D7CC] bg-[#FFFEFA] px-2 text-xs dark:border-[#2C3B32] dark:bg-[#121A16]"
+                          />
+                          <Button type="button" variant="ghost" size="sm" disabled={saleLines.length === 1 || savingSale}
+                            aria-label={`Remove sale line ${index + 1}`}
+                            onClick={() => setSaleLines((lines) => lines.filter((item) => item.id !== line.id))}>
+                            Remove
+                          </Button>
+                        </div>
                       ))}
-                    </select>
-                    <input
-                      type="number"
-                      min={1}
-                      value={saleQty}
-                      onChange={(e) => setSaleQty(e.target.value)}
-                      className="h-9 rounded-md border border-[#D9D7CC] bg-[#FFFEFA] px-3 text-xs focus:border-[#527464] focus:outline-none dark:border-[#2C3B32] dark:bg-[#121A16]"
-                    />
-                    <select
-                      value={salePayment}
-                      onChange={(e) => setSalePayment(e.target.value)}
-                      className="h-9 rounded-md border border-[#D9D7CC] bg-[#FFFEFA] px-3 text-xs focus:border-[#527464] focus:outline-none dark:border-[#2C3B32] dark:bg-[#121A16]"
-                    >
-                      <option value="upi">UPI</option>
-                      <option value="cash">Cash</option>
-                      <option value="card">Card</option>
-                    </select>
-                    <Button
-                      type="submit"
-                      variant="emerald"
-                      size="sm"
-                      className="sm:col-span-4"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Complete Sale
-                    </Button>
+                      <Button type="button" variant="secondary" size="sm" disabled={savingSale || saleLines.length >= products.length}
+                        onClick={() => {
+                          const id = nextLine.current++;
+                          setSaleLines((lines) => [...lines, { id, productId: "", quantity: "1" }]);
+                        }}>
+                        <Plus className="h-3.5 w-3.5" />
+                        Add product
+                      </Button>
+                    </fieldset>
+                    <div className="flex flex-wrap gap-2">
+                      <select aria-label="Payment method" disabled={savingSale} value={salePayment}
+                        onChange={(event) => setSalePayment(event.target.value)}
+                        className="h-9 rounded-md border border-[#D9D7CC] bg-[#FFFEFA] px-3 text-xs dark:border-[#2C3B32] dark:bg-[#121A16]">
+                        <option value="upi">UPI</option>
+                        <option value="cash">Cash</option>
+                        <option value="card">Card</option>
+                      </select>
+                      <Button type="submit" variant="emerald" size="sm" disabled={savingSale || products.length === 0}>
+                        {savingSale ? "Recording…" : "Complete Sale"}
+                      </Button>
+                    </div>
                   </form>
                 </CardContent>
               </Card>
